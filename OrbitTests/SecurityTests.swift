@@ -236,7 +236,8 @@ struct AutomaticSnapshotTests {
         config.disks = [DiskConfiguration(path: "Disk-1.img", sizeGiB: 1)]
         config.automaticSnapshots = .daily
         let vm = try library.register(bundle: bundle, config: config)
-        defer { Task { try? await library.delete(vm) } }
+        // the folder is temporary: stop remembering the machine so it never reaches the user's real preferences
+        defer { library.forgetUnreachable(bundle.url) }
         let manual = try await SnapshotStore.create(named: "Mine", for: vm)
 
         var now = Date()
