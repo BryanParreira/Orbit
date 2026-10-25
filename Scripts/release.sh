@@ -4,6 +4,7 @@
 #
 #   Scripts/release.sh 0.2.0                      full release to GitHub
 #   Scripts/release.sh 0.2.0 --notes notes.md     with release notes (Markdown)
+#   Scripts/release.sh 0.2.0 --beta               pre-release for people who opted in to beta updates
 #   Scripts/release.sh 0.2.0 --draft              GitHub draft (not seen by the updater)
 #   Scripts/release.sh 0.2.0 --skip-notarize --no-publish    local signed DMG only
 #
@@ -22,6 +23,7 @@ NOTES=""
 NOTARIZE=1
 PUBLISH=1
 DRAFT=0
+BETA=0
 PLAIN_DMG="${ORBIT_PLAIN_DMG:-0}"
 NOTARY_PROFILE="${ORBIT_NOTARY_PROFILE:-orbit-notary}"
 SPARKLE_ACCOUNT="${ORBIT_SPARKLE_ACCOUNT:-orbit}"
@@ -32,13 +34,14 @@ while [[ $# -gt 0 ]]; do
         --skip-notarize) NOTARIZE=0; shift ;;
         --no-publish) PUBLISH=0; shift ;;
         --draft) DRAFT=1; shift ;;
+        --beta) BETA=1; shift ;;
         --plain-dmg) PLAIN_DMG=1; shift ;;
         *) echo "Unknown option: $1" >&2; exit 2 ;;
     esac
 done
 
 if [[ ! "$VERSION" =~ ^[0-9]+\.[0-9]+(\.[0-9]+)?$ ]]; then
-    echo "Usage: Scripts/release.sh <version, e.g. 0.2.0> [--notes FILE] [--draft] [--skip-notarize] [--no-publish] [--plain-dmg]" >&2
+    echo "Usage: Scripts/release.sh <version, e.g. 0.2.0> [--notes FILE] [--draft] [--beta] [--skip-notarize] [--no-publish] [--plain-dmg]" >&2
     exit 2
 fi
 
@@ -195,7 +198,12 @@ FEED="$OUT/appcast"
 mkdir -p "$FEED"
 if [[ $PUBLISH == 1 ]]; then
     # keep every earlier release in the feed
-    gh release download --repo "$REPO" --pattern appcast.xml --dir "$FEED" 2>/dev/null && ok "merged with the previous appcast" || ok "first release, new appcast"
+    # a beta builds on the beta feed (which also carries every stable release); a stable release on the latest one
+    if [[ $BETA == 1 ]] && gh release download beta-feed --repo "$REPO" --pattern appcast.xml --dir "$FEED" 2>/dev/null; then
+        ok "merged with the previous beta appcast"
+    else
+        gh release download --repo "$REPO" --pattern appcast.xml --dir "$FEED" 2>/dev/null && ok "merged with the previous appcast" || ok "first release, new appcast"
+    fi
 fi
 cp "$DMG" "$FEED/"
 if [[ -n "$NOTES" ]]; then
@@ -243,10 +251,21 @@ if [[ $PUBLISH == 1 ]]; then
     [[ -n "$NOTES" ]] && NOTES_ARGS=(--notes-file "$NOTES")
     DRAFT_ARGS=()
     [[ $DRAFT == 1 ]] && DRAFT_ARGS=(--draft)
+    # a pre-release is never "latest", so people on the stable feed don't see it
+    [[ $BETA == 1 ]] && DRAFT_ARGS+=(--prerelease)
     # ${a[@]+"${a[@]}"}: macOS's bash 3.2 calls an empty array unbound under set -u
     gh release create "$TAG" --repo "$REPO" --title "Orbit $VERSION" "${NOTES_ARGS[@]}" ${DRAFT_ARGS[@]+"${DRAFT_ARGS[@]}"} \
         "$DMG" "$OUT/appcast.xml"
     ok "https://github.com/$REPO/releases/tag/$TAG"
+    # beta testers read a fixed feed that always holds the newest of both kinds; keep it current
+    if [[ $BETA == 1 || $DRAFT == 0 ]]; then
+        if gh release view beta-feed --repo "$REPO" >/dev/null 2>&1; then
+            gh release upload beta-feed "$OUT/appcast.xml" --repo "$REPO" --clobber >/dev/null && ok "beta feed updated"
+        elif [[ $BETA == 1 ]]; then
+            gh release create beta-feed --repo "$REPO" --prerelease --title "Beta update feed" \
+                --notes "Update feed for people who opted in to beta updates in Orbit. Not a download." "$OUT/appcast.xml" >/dev/null && ok "beta feed created"
+        fi
+    fi
     [[ $DRAFT == 1 ]] && echo "  ${dim}Draft releases are invisible to the updater until you publish them.${reset}"
 fi
 

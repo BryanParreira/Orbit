@@ -251,6 +251,10 @@ private struct UpdatePreferences: View {
                 }
             }
             Section {
+                Toggle(isOn: $updater.receivesBetaUpdates) {
+                    Text("Get beta versions")
+                    Text("Try new features early. Betas may have rough edges; your machines are never touched.")
+                }
                 Toggle("Check for updates automatically", isOn: $updater.automaticallyChecks)
                 Toggle(isOn: $updater.automaticallyDownloads) {
                     Text("Download and install automatically")

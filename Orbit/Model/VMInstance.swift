@@ -24,6 +24,10 @@ final class VMInstance: Identifiable {
     private(set) var diskUsageBytes: Int64 = 0
     /// The guest's address on the network, once it has one.
     private(set) var guestIPAddress: String?
+    /// What the machine costs the Mac right now (QEMU machines, which run as their own process).
+    private(set) var hostCPUPercent: Double?
+    private(set) var hostResidentBytes: Int64?
+    @ObservationIgnored private var lastCPUSample: (time: UInt64, at: Date)?
     var screenshot: NSImage?
     var installProgress: Double?
     var installStatus: String?
@@ -37,6 +41,7 @@ final class VMInstance: Identifiable {
     @ObservationIgnored private var saveTask: Task<Void, Never>?
     @ObservationIgnored private var screenshotTimer: Timer?
     @ObservationIgnored private var healthTimer: Timer?
+    @ObservationIgnored private var usageTimer: Timer?
     @ObservationIgnored private var portForwarder: PortForwarder?
     @ObservationIgnored private var isPreparingStart = false
 
@@ -80,6 +85,7 @@ final class VMInstance: Identifiable {
             refreshFileState()
             startScreenshotTimer()
             startHealthTimer()
+            startUsageTimer()
         }
     }
 
@@ -154,6 +160,7 @@ final class VMInstance: Identifiable {
         saveTask?.cancel()
         screenshotTimer?.invalidate()
         healthTimer?.invalidate()
+        usageTimer?.invalidate()
         activeDownload?.cancel()
     }
 
@@ -343,6 +350,19 @@ final class VMInstance: Identifiable {
         }
     }
 
+    /// Change a snapshot's note or lock.
+    func edit(_ snapshot: VMSnapshot, note: String? = nil, locked: Bool? = nil) {
+        var changed = snapshot
+        if let note { changed.note = note.isEmpty ? nil : note }
+        if let locked { changed.isLocked = locked ? true : nil }
+        do {
+            try SnapshotStore.update(changed, for: self)
+        } catch {
+            report(error)
+        }
+        refreshFileState()
+    }
+
     func delete(_ snapshot: VMSnapshot) {
         do {
             try SnapshotStore.delete(snapshot, for: self)
@@ -425,6 +445,24 @@ final class VMInstance: Identifiable {
         }
     }
 
+    /// Sampled every few seconds while a QEMU machine runs: CPU as a share of one core's time
+    /// (100 = one full core), and resident memory.
+    func sampleHostUsage() {
+        guard state == .running, let pid = (backend as? QEMUBackend)?.processID, let usage = ProcessUsage.sample(pid: pid) else {
+            hostCPUPercent = nil
+            hostResidentBytes = nil
+            lastCPUSample = nil
+            return
+        }
+        let now = Date()
+        if let last = lastCPUSample, now.timeIntervalSince(last.at) > 0.5 {
+            let seconds = Double(usage.cpuNanoseconds &- last.time) / 1e9
+            hostCPUPercent = max(0, seconds / now.timeIntervalSince(last.at) * 100)
+        }
+        lastCPUSample = (usage.cpuNanoseconds, now)
+        hostResidentBytes = usage.residentBytes
+    }
+
     /// A fresh guest asks for its address a few seconds after booting.
     private func pollGuestAddress() {
         Task { @MainActor [weak self] in
@@ -434,6 +472,14 @@ final class VMInstance: Identifiable {
                 if self.guestIPAddress != nil { return }
                 try? await Task.sleep(for: .seconds(3))
             }
+        }
+    }
+
+    private func startUsageTimer() {
+        usageTimer?.invalidate()
+        guard backend is QEMUBackend else { return }
+        usageTimer = Timer.scheduledTimer(withTimeInterval: 3, repeats: true) { [weak self] _ in
+            Task { @MainActor in self?.sampleHostUsage() }
         }
     }
 
@@ -496,10 +542,16 @@ final class VMInstance: Identifiable {
                 self.portForwarder = nil
                 self.startedAt = nil
                 self.guestIPAddress = nil
+                self.hostCPUPercent = nil
+                self.hostResidentBytes = nil
                 self.isDisposableRun = false
                 self.screenshotTimer?.invalidate()
                 self.healthTimer?.invalidate()
+                self.usageTimer?.invalidate()
                 self.refreshFileState()
+                if !self.isDisposableRun {
+                    Task { await VMLibrary.shared.backUpIfDue(self) }
+                }
             }
             if let error {
                 self.report(error)

@@ -46,6 +46,14 @@ struct MenuBarView: View {
                     }
                 }
             }
+            if library.runningCount > 1 {
+                HStack {
+                    Button("Suspend All") { Task { await library.stopAll(suspending: true) } }
+                    Button("Shut Down All") { Task { await library.stopAll(suspending: false) } }
+                }
+                .buttonStyle(.borderless)
+                .font(.callout)
+            }
             Divider()
             HStack {
                 Button("Open Orbit") {

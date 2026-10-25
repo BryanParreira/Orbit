@@ -5,18 +5,33 @@ struct SidebarView: View {
     @Environment(AppRouter.self) private var router
     @Environment(\.openWindow) private var openWindow
     @State private var search = ""
+    @State private var tagFilter: String?
+    @AppStorage(PreferenceKey.librarySort) private var sort = LibrarySort.created
+
+    private var allTags: [String] {
+        Set(library.vms.flatMap(\.config.tags)).sorted { $0.localizedCaseInsensitiveCompare($1) == .orderedAscending }
+    }
 
     private var filtered: [VMInstance] {
-        guard !search.isEmpty else { return library.vms }
-        return library.vms.filter { $0.config.name.localizedCaseInsensitiveContains(search) || $0.config.guestOS.displayName.localizedCaseInsensitiveContains(search) }
+        var machines = library.vms
+        if let tagFilter { machines = machines.filter { $0.config.tags.contains(tagFilter) } }
+        if !search.isEmpty {
+            machines = machines.filter {
+                $0.config.name.localizedCaseInsensitiveContains(search)
+                    || $0.config.guestOS.displayName.localizedCaseInsensitiveContains(search)
+                    || $0.config.tags.contains { $0.localizedCaseInsensitiveContains(search) }
+            }
+        }
+        return sort.apply(to: machines)
     }
 
     var body: some View {
         @Bindable var router = router
-        let running = filtered.filter { $0.state.isActive }
-        let idle = filtered.filter { !$0.state.isActive }
+        let running = filtered.filter { $0.state.isActive && !$0.config.isTemplate }
+        let idle = filtered.filter { !$0.state.isActive && !$0.config.isTemplate }
+        let templates = filtered.filter { $0.config.isTemplate }
         List(selection: $router.selection) {
-            if search.isEmpty {
+            if search.isEmpty && tagFilter == nil {
                 Label {
                     HStack {
                         Text("All Machines")
@@ -38,6 +53,11 @@ struct SidebarView: View {
             if !idle.isEmpty {
                 Section(running.isEmpty ? "Virtual Machines" : "Stopped") {
                     ForEach(idle) { vm in SidebarRow(vm: vm).tag(vm.id) }
+                }
+            }
+            if !templates.isEmpty {
+                Section("Templates") {
+                    ForEach(templates) { vm in SidebarRow(vm: vm).tag(vm.id) }
                 }
             }
         }
@@ -62,6 +82,23 @@ struct SidebarView: View {
         .animation(.snappy, value: running.map(\.id))
         .safeAreaInset(edge: .bottom) { HostFooter() }
         .toolbar {
+            ToolbarItem {
+                Menu {
+                    Picker("Sort By", selection: $sort) {
+                        ForEach(LibrarySort.allCases) { Text($0.title).tag($0) }
+                    }
+                    if !allTags.isEmpty {
+                        Divider()
+                        Picker("Tag", selection: $tagFilter) {
+                            Text("All Machines").tag(String?.none)
+                            ForEach(allTags, id: \.self) { Text($0).tag(String?.some($0)) }
+                        }
+                    }
+                } label: {
+                    Label("Sort and Filter", systemImage: tagFilter == nil ? "line.3.horizontal.decrease" : "line.3.horizontal.decrease.circle.fill")
+                }
+                .help("Sort and filter the list")
+            }
             ToolbarItem {
                 Button {
                     router.isShowingWizard = true
@@ -144,5 +181,28 @@ private struct HostFooter: View {
         }
         .padding(.horizontal, 16)
         .padding(.vertical, 12)
+    }
+}
+
+enum LibrarySort: String, CaseIterable, Identifiable {
+    case created, lastUsed, name
+
+    var id: String { rawValue }
+
+    var title: String {
+        switch self {
+        case .created: "Date Created"
+        case .lastUsed: "Last Used"
+        case .name: "Name"
+        }
+    }
+
+    @MainActor
+    func apply(to machines: [VMInstance]) -> [VMInstance] {
+        switch self {
+        case .created: machines.sorted { $0.config.createdAt < $1.config.createdAt }
+        case .lastUsed: machines.sorted { ($0.config.lastRunAt ?? $0.config.createdAt) > ($1.config.lastRunAt ?? $1.config.createdAt) }
+        case .name: machines.sorted { $0.config.name.localizedStandardCompare($1.config.name) == .orderedAscending }
+        }
     }
 }

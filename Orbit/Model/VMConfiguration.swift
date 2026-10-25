@@ -311,6 +311,14 @@ struct VMConfiguration: Codable, Identifiable, Hashable {
     var startWithOrbit = false
     var automaticSnapshots: AutomaticSnapshots = .off
     var qemu = QEMUOptions()
+    /// Free-form labels for finding machines in a big library.
+    var tags: [String] = []
+    /// A machine kept as a starting point: "New Machine from Template" clones it.
+    var isTemplate = false
+    /// Backups Orbit takes by itself, each time the machine is shut down and one is due.
+    var backupSchedule: AutomaticSnapshots = .off
+    var backupFolder: String?
+    var lastBackupAt: Date?
 
     var createdAt = Date()
     var lastRunAt: Date?
@@ -362,6 +370,11 @@ extension VMConfiguration {
         startWithOrbit = try c.decodeIfPresent(Bool.self, forKey: .startWithOrbit) ?? defaults.startWithOrbit
         automaticSnapshots = (try? c.decodeIfPresent(AutomaticSnapshots.self, forKey: .automaticSnapshots)) ?? defaults.automaticSnapshots
         qemu = try c.decodeIfPresent(QEMUOptions.self, forKey: .qemu) ?? defaults.qemu
+        tags = try c.decodeIfPresent([String].self, forKey: .tags) ?? []
+        isTemplate = try c.decodeIfPresent(Bool.self, forKey: .isTemplate) ?? false
+        backupSchedule = (try? c.decodeIfPresent(AutomaticSnapshots.self, forKey: .backupSchedule)) ?? .off
+        backupFolder = try c.decodeIfPresent(String.self, forKey: .backupFolder)
+        lastBackupAt = try c.decodeIfPresent(Date.self, forKey: .lastBackupAt)
         createdAt = try c.decodeIfPresent(Date.self, forKey: .createdAt) ?? Date()
         lastRunAt = try c.decodeIfPresent(Date.self, forKey: .lastRunAt)
     }

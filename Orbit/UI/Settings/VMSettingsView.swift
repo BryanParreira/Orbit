@@ -17,7 +17,7 @@ struct VMSettingsView: View {
             StorageSection(vm: vm)
             NetworkSection(config: $vm.config)
             SharingSection(config: $vm.config)
-            AdvancedSection(config: $vm.config)
+            AdvancedSection(vm: vm, config: $vm.config)
         }
         .formStyle(.grouped)
     }
@@ -59,10 +59,20 @@ private struct SummaryHeader: View {
 
 private struct GeneralSection: View {
     @Binding var config: VMConfiguration
+    @State private var tagText = ""
 
     var body: some View {
         Section("General") {
             TextField("Name", text: $config.name)
+            TextField("Tags", text: $tagText, prompt: Text("work, testing, client-x"))
+                .onAppear { tagText = config.tags.joined(separator: ", ") }
+                .onChange(of: tagText) {
+                    config.tags = tagText.split(separator: ",").map { $0.trimmingCharacters(in: .whitespaces) }.filter { !$0.isEmpty }
+                }
+            Toggle(isOn: $config.isTemplate) {
+                Text("Use as a template")
+                Text("Right-click it for New Machine from Template: an instant clone with its own identity.")
+            }
             LabeledContent("Engine", value: config.engine.displayName)
             LabeledContent("Guest", value: "\(config.guestOS.displayName) · \(config.architecture.displayName)")
             if config.engine == .qemu {
@@ -455,6 +465,14 @@ private struct SharingSection: View {
                 }
             }
             Button("Add Shared Folder…", systemImage: "folder.badge.plus") { isPicking = true }
+            if !config.sharedFolders.isEmpty || config.clipboardSharing || config.audioInput {
+                Button("Stop Sharing Everything", systemImage: "hand.raised") {
+                    config.sharedFolders = []
+                    config.clipboardSharing = false
+                    config.audioInput = false
+                }
+                .help("Removes every shared folder and turns off clipboard sharing and the microphone")
+            }
             if !config.sharedFolders.isEmpty {
                 Text(mountHint).font(.caption.monospaced()).foregroundStyle(.secondary).textSelection(.enabled)
             }
@@ -514,6 +532,7 @@ private struct SharingSection: View {
 }
 
 private struct AdvancedSection: View {
+    let vm: VMInstance
     @Binding var config: VMConfiguration
     @State private var extraArgs = ""
 
@@ -534,6 +553,7 @@ private struct AdvancedSection: View {
                 Text("Automatic snapshots")
                 Text("Taken as the machine starts. The newest \(AutomaticSnapshots.keep) are kept; each is an instant APFS clone.")
             }
+            BackupControls(vm: vm, config: $config)
             Toggle("Boot from installer first", isOn: $config.bootFromInstaller)
                 .disabled(config.installerMedia == nil)
             if config.engine == .qemu {
@@ -556,4 +576,92 @@ private struct AdvancedSection: View {
             }
         }
     }
+}
+
+/// Where backups go, how often, and the ones Orbit has made.
+private struct BackupControls: View {
+    let vm: VMInstance
+    @Binding var config: VMConfiguration
+    @Environment(VMLibrary.self) private var library
+    @State private var backups: [VMLibrary.Backup] = []
+    @State private var restoring: VMLibrary.Backup?
+
+    private var folderName: String {
+        config.backupFolder.map { ($0 as NSString).abbreviatingWithTildeInPath } ?? "Not chosen"
+    }
+
+    var body: some View {
+        Picker(selection: $config.backupSchedule) {
+            ForEach(AutomaticSnapshots.allCases) { Text($0.displayName).tag($0) }
+        } label: {
+            Text("Automatic backups")
+            Text("A full copy in your backup folder after the machine shuts down. The newest \(VMLibrary.scheduledBackupsKept) are kept.")
+        }
+        .disabled(config.backupFolder == nil)
+        LabeledContent("Backup folder") {
+            HStack {
+                Text(folderName).lineLimit(1).truncationMode(.head).foregroundStyle(.secondary)
+                Button("Choose…") {
+                    guard let folder = VMActions.chooseFolder(message: "Choose where backups of “\(config.name)” are kept. Another drive protects you from a disk failure.",
+                                                             prompt: "Use This Folder") else { return }
+                    config.backupFolder = folder.path
+                    if config.backupSchedule == .off { config.backupSchedule = .weekly }
+                    refresh()
+                }
+            }
+        }
+        if config.backupFolder != nil {
+            HStack {
+                Text(config.lastBackupAt.map { "Last backup \($0.formatted(.relative(presentation: .named)))" } ?? "No backup yet")
+                    .foregroundStyle(.secondary)
+                Spacer()
+                Button("Back Up Now") {
+                    guard let path = config.backupFolder else { return }
+                    Task {
+                        do {
+                            try await library.backUp(vm, to: URL(fileURLWithPath: path, isDirectory: true), pruning: true)
+                        } catch {
+                            vm.report(error)
+                        }
+                        refresh()
+                    }
+                }
+                .disabled(vm.state.isActive || vm.installStatus != nil)
+            }
+            ForEach(backups) { backup in
+                HStack {
+                    VStack(alignment: .leading, spacing: 1) {
+                        Text(backup.marker.createdAt.formatted(date: .abbreviated, time: .shortened))
+                        Text(backup.url.lastPathComponent).font(.caption).foregroundStyle(.secondary).lineLimit(1)
+                    }
+                    Spacer()
+                    Button("Restore…") { restoring = backup }
+                    Button { NSWorkspace.shared.activateFileViewerSelecting([backup.url]) } label: { Image(systemName: "magnifyingglass") }
+                        .help("Show in Finder")
+                        .accessibilityLabel("Show backup in Finder")
+                }
+                .buttonStyle(.borderless)
+            }
+        }
+        EmptyView()
+            .onAppear(perform: refresh)
+            .onChange(of: config.lastBackupAt) { refresh() }
+            .confirmationDialog("Restore this backup?", isPresented: Binding(get: { restoring != nil }, set: { if !$0 { restoring = nil } })) {
+                Button("Restore as a New Machine") {
+                    guard let backup = restoring else { return }
+                    Task {
+                        do {
+                            let restored = try await library.importPackage(at: backup.url)
+                            AppRouter.shared.selection = restored.id
+                        } catch {
+                            vm.report(error)
+                        }
+                    }
+                }
+            } message: {
+                Text("The backup comes back as its own machine, so nothing you have now is replaced. Delete the old one when you're sure.")
+            }
+    }
+
+    private func refresh() { backups = library.backups(of: vm) }
 }

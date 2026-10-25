@@ -10,6 +10,8 @@ final class QEMUBackend: VMBackend {
     private var config: VMConfiguration
 
     private var process: Process?
+    /// The QEMU process, for measuring what the machine costs the Mac.
+    var processID: pid_t? { process.flatMap { $0.isRunning ? $0.processIdentifier : nil } }
     private var logHandle: FileHandle?
     private var tpmProcess: Process?
     private var qmp: QMPClient?

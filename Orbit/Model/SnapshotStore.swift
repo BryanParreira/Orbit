@@ -9,6 +9,12 @@ struct VMSnapshot: Codable, Identifiable, Hashable {
     var files: [String]
     /// Taken by Orbit on a schedule (nil in snapshots saved before automatic ones existed).
     var isAutomatic: Bool?
+    /// Something to remember about it ("before the kernel upgrade").
+    var note: String?
+    /// A locked snapshot is never pruned and can't be deleted until it's unlocked.
+    var isLocked: Bool?
+
+    var locked: Bool { isLocked == true }
 }
 
 /// Snapshots as APFS clones of the VM's state files.
@@ -89,7 +95,17 @@ enum SnapshotStore {
         }
     }
 
+    /// Rewrite a snapshot's note or lock.
+    static func update(_ snapshot: VMSnapshot, for vm: VMInstance) throws {
+        let manifest = directory(for: snapshot, in: vm.bundle).appendingPathComponent(manifestName)
+        guard FileManager.default.fileExists(atPath: manifest.path) else { throw VMError.missingFile("snapshot \(snapshot.name)") }
+        try JSONEncoder.orbit.encode(snapshot).write(to: manifest, options: .atomic)
+    }
+
     static func delete(_ snapshot: VMSnapshot, for vm: VMInstance) throws {
+        guard !snapshot.locked else {
+            throw VMError.invalidConfiguration("“\(snapshot.name)” is locked. Unlock it to delete it.")
+        }
         try FileManager.default.removeItem(at: directory(for: snapshot, in: vm.bundle))
     }
 
@@ -102,7 +118,7 @@ enum SnapshotStore {
         let automatic = list(for: vm.bundle).filter { $0.isAutomatic == true }
         if let latest = automatic.first, now.timeIntervalSince(latest.createdAt) < interval { return false }
         try await create(named: "Automatic · \(now.formatted(date: .abbreviated, time: .shortened))", for: vm, automatic: true)
-        for old in list(for: vm.bundle).filter({ $0.isAutomatic == true }).dropFirst(AutomaticSnapshots.keep) {
+        for old in list(for: vm.bundle).filter({ $0.isAutomatic == true && !$0.locked }).dropFirst(AutomaticSnapshots.keep) {
             try? delete(old, for: vm)
         }
         return true

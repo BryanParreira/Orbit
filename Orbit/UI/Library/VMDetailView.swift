@@ -394,10 +394,14 @@ private struct OverviewGrid: View {
         Card(title: "Overview") {
             LazyVGrid(columns: [GridItem(.adaptive(minimum: 200), spacing: 12)], spacing: 12) {
                 SpecTile(symbol: "cpu", caption: "Processor", value: "\(c.cpuCount) cores",
-                         detail: c.architecture.displayName + (c.architecture.isNative ? " · native" : " · emulated"))
+                         detail: vm.hostCPUPercent.map { "Using \(Int($0.rounded()))% of one core" }
+                            ?? c.architecture.displayName + (c.architecture.isNative ? " · native" : " · emulated"),
+                         usage: vm.hostCPUPercent.map { min(1, $0 / 100 / Double(max(1, c.cpuCount))) })
                 SpecTile(symbol: "memorychip", caption: "Memory", value: c.memoryMiB.formattedMemory,
-                         detail: "of \(HostInfo.memoryMiB.formattedMemory) on this Mac",
-                         usage: Double(c.memoryMiB) / Double(max(1, HostInfo.memoryMiB)))
+                         detail: vm.hostResidentBytes.map { "\($0.formattedBytes) in use on this Mac" }
+                            ?? "of \(HostInfo.memoryMiB.formattedMemory) on this Mac",
+                         usage: vm.hostResidentBytes.map { Double($0) / Double(max(1, c.memoryMiB) * 1_048_576) }
+                            ?? Double(c.memoryMiB) / Double(max(1, HostInfo.memoryMiB)))
                 SpecTile(symbol: "internaldrive", caption: "Storage", value: vm.diskUsageBytes.formattedBytes,
                          detail: "used of \(c.totalDiskGiB) GB",
                          usage: diskTotal > 0 ? Double(vm.diskUsageBytes) / Double(diskTotal) : nil)
@@ -494,6 +498,8 @@ private struct SnapshotThumb: View {
     let snapshot: VMSnapshot
     @State private var confirmRestore = false
     @State private var hovering = false
+    @State private var isEditingNote = false
+    @State private var note = ""
 
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
@@ -522,6 +528,12 @@ private struct SnapshotThumb: View {
             VStack(alignment: .leading, spacing: 2) {
                 HStack(spacing: 4) {
                     Text(snapshot.name).font(.callout.weight(.medium)).lineLimit(1)
+                    if snapshot.locked {
+                        Image(systemName: "lock.fill")
+                            .font(.caption2)
+                            .foregroundStyle(.secondary)
+                            .help("Locked: never removed automatically")
+                    }
                     if snapshot.includesMemory {
                         Image(systemName: "memorychip")
                             .font(.caption2)
@@ -532,13 +544,30 @@ private struct SnapshotThumb: View {
                 Text(snapshot.createdAt, format: .relative(presentation: .named))
                     .font(.caption)
                     .foregroundStyle(.secondary)
+                if let text = snapshot.note {
+                    Text(text).font(.caption).foregroundStyle(.tertiary).lineLimit(2)
+                }
             }
         }
         .frame(width: 176)
         .onHover { hovering = $0 }
         .contextMenu {
             Button("Restore…", systemImage: "clock.arrow.circlepath") { confirmRestore = true }
+            Button(snapshot.note == nil ? "Add Note…" : "Edit Note…", systemImage: "note.text") {
+                note = snapshot.note ?? ""
+                isEditingNote = true
+            }
+            Button(snapshot.locked ? "Unlock" : "Lock", systemImage: snapshot.locked ? "lock.open" : "lock") {
+                vm.edit(snapshot, locked: !snapshot.locked)
+            }
+            Divider()
             Button("Delete", systemImage: "trash", role: .destructive) { vm.delete(snapshot) }
+                .disabled(snapshot.locked)
+        }
+        .alert("Note for “\(snapshot.name)”", isPresented: $isEditingNote) {
+            TextField("What this snapshot is for", text: $note)
+            Button("Save") { vm.edit(snapshot, note: note) }
+            Button("Cancel", role: .cancel) {}
         }
         .confirmationDialog("Restore “\(snapshot.name)”?", isPresented: $confirmRestore) {
             Button("Restore", role: .destructive) { Task { await vm.restore(snapshot) } }

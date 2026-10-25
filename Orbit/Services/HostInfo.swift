@@ -120,4 +120,6 @@ enum PreferenceKey {
     static let quitBehavior = "quitBehavior"
     static let captureSystemKeys = "captureSystemKeys"
     static let notifications = "notifications"
+    static let betaUpdates = "betaUpdates"
+    static let librarySort = "librarySort"
 }

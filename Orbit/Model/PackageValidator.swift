@@ -87,6 +87,11 @@ enum PackageValidator {
                 config.network.mode = .nat
             }
             config.startWithOrbit = false
+            // a machine from elsewhere never chooses where this Mac writes backups
+            config.backupSchedule = .off
+            config.backupFolder = nil
+            config.lastBackupAt = nil
+            config.tags = Array(config.tags.prefix(20).map { String($0.prefix(40)) })
         }
         return removed
     }

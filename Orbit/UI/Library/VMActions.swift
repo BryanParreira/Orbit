@@ -91,6 +91,17 @@ enum VMActions {
         }
     }
 
+    static func createFromTemplate(_ template: VMInstance, library: VMLibrary) {
+        Task {
+            do {
+                let machine = try await library.createFromTemplate(template)
+                AppRouter.shared.selection = machine.id
+            } catch {
+                template.report(error)
+            }
+        }
+    }
+
     static func duplicate(_ vm: VMInstance, library: VMLibrary) {
         Task {
             do {
@@ -147,8 +158,14 @@ struct VMActionsMenu: View {
                     .disabled(vm.state == .installing)
             }
             Divider()
+            if vm.config.isTemplate {
+                Button("New Machine from Template", systemImage: "plus.rectangle.on.rectangle") { VMActions.createFromTemplate(vm, library: library) }
+            }
             Button("Duplicate", systemImage: "plus.square.on.square") { VMActions.duplicate(vm, library: library) }
                 .disabled(vm.state.isActive)
+            Button(vm.config.isTemplate ? "Stop Using as Template" : "Use as Template", systemImage: "square.on.square.dashed") {
+                vm.config.isTemplate.toggle()
+            }
             Button("Move…", systemImage: "externaldrive") { VMActions.move(vm, library: library) }
                 .disabled(vm.state.isActive || vm.installStatus != nil)
             if library.isOutsideLibrary(vm) {

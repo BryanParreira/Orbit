@@ -19,6 +19,9 @@ struct WelcomeView: View {
                 }
                 .padding(.top, 8)
 
+                HostReport()
+                    .frame(maxWidth: 820)
+
                 TemplateGrid { template in
                     router.pendingTemplateID = template.id
                     router.isShowingWizard = true
@@ -109,5 +112,60 @@ struct QuietLink: View {
         }
         .buttonStyle(.plain)
         .foregroundStyle(.primary)
+    }
+}
+
+/// What this Mac can do, before the first machine: the answers people otherwise find out the hard way.
+private struct HostReport: View {
+    @Environment(VMLibrary.self) private var library
+
+    private struct Fact: Identifiable {
+        let id = UUID()
+        let symbol: String
+        let good: Bool
+        let title: String
+        let detail: String
+    }
+
+    private var facts: [Fact] {
+        var facts = [
+            Fact(symbol: "cpu", good: true, title: "\(HostInfo.chipName)",
+                 detail: "\(HostInfo.performanceCores) performance cores · \(HostInfo.memoryMiB.formattedMemory). Machines can use up to \(HostInfo.maxMemoryMiB.formattedMemory)."),
+        ]
+        if let free = HostInfo.freeSpaceBytes(at: library.rootURL) {
+            let enough = free >= 30 * 1_073_741_824
+            facts.append(Fact(symbol: "internaldrive", good: enough, title: "\(free.formattedBytes) free",
+                              detail: enough ? "Plenty for a few machines. Disks take space only as the guest writes." : "Tight. Keep machines on an external drive from the new-machine screen."))
+        }
+        let cloning = HostInfo.supportsCloning(at: library.rootURL)
+        facts.append(Fact(symbol: "camera", good: cloning, title: cloning ? "Instant snapshots" : "Snapshots will copy",
+                          detail: cloning ? "This volume is APFS: snapshots and duplicates are instant." : "This volume isn't APFS, so snapshots take time and space."))
+        facts.append(Fact(symbol: "shippingbox", good: HostInfo.isQEMUInstalled, title: HostInfo.isQEMUInstalled ? "QEMU installed" : "QEMU not installed",
+                          detail: HostInfo.isQEMUInstalled ? "Windows, FreeBSD and x86-64 systems are ready." : "Only needed for Windows, FreeBSD and x86-64. Orbit installs it from Settings."))
+        return facts
+    }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            SectionHeader("Your Mac")
+            LazyVGrid(columns: [GridItem(.adaptive(minimum: 260), spacing: 12, alignment: .top)], alignment: .leading, spacing: 12) {
+                ForEach(facts) { fact in
+                    HStack(alignment: .top, spacing: 10) {
+                        Image(systemName: fact.good ? "checkmark.circle.fill" : "exclamationmark.circle")
+                            .foregroundStyle(fact.good ? Color.secondary : Color.orange)
+                            .accessibilityLabel(fact.good ? "Good" : "Note")
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text(fact.title).font(.callout.weight(.semibold))
+                            Text(fact.detail).font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+                        }
+                        Spacer(minLength: 0)
+                    }
+                    .padding(12)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .surface()
+                    .accessibilityElement(children: .combine)
+                }
+            }
+        }
     }
 }

@@ -58,6 +58,13 @@ struct OrbitCommands: Commands {
 
             Divider()
 
+            Button("Suspend All Running Machines") { Task { await VMLibrary.shared.stopAll(suspending: true) } }
+                .disabled(VMLibrary.shared.runningCount == 0)
+            Button("Shut Down All Running Machines") { Task { await VMLibrary.shared.stopAll(suspending: false) } }
+                .disabled(VMLibrary.shared.runningCount == 0)
+
+            Divider()
+
             Button("Take Snapshot") {
                 guard let vm else { return }
                 Task { await vm.takeSnapshot(named: Date.now.formatted(date: .abbreviated, time: .shortened)) }

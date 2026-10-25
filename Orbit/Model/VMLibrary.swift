@@ -461,6 +461,7 @@ final class VMLibrary {
         config.network.macAddress = NetworkConfiguration.randomMACAddress()
         config.createdAt = Date()
         config.lastRunAt = nil
+        config.lastBackupAt = nil
         // beside the original, so the copy is an instant clone on the same drive
         let bundle = try makeBundle(named: config.name, in: isOutsideLibrary(vm) ? vm.bundle.url.deletingLastPathComponent() : nil)
         Self.rebase(&config, from: vm.bundle.url, to: bundle.url)
@@ -478,10 +479,29 @@ final class VMLibrary {
         }
     }
 
+    // MARK: - Backups
+
+    /// Written into every backup Orbit makes, so Orbit can list and tidy its own and no one else's.
+    struct BackupMarker: Codable {
+        var machineID: UUID
+        var machineName: String
+        var createdAt: Date
+    }
+
+    struct Backup: Identifiable {
+        var id: URL { url }
+        let url: URL
+        let marker: BackupMarker
+    }
+
+    /// Backups kept per machine when they're taken on a schedule; the oldest goes first.
+    static let scheduledBackupsKept = 3
+    nonisolated private static let backupMarkerName = "OrbitBackup.json"
+
     /// A full copy of a stopped machine in `folder` (an external drive, a NAS), independent of
     /// the library: it can be imported again with File → Import. The machine itself is untouched.
     @discardableResult
-    func backUp(_ vm: VMInstance, to folder: URL) async throws -> URL {
+    func backUp(_ vm: VMInstance, to folder: URL, pruning: Bool = false) async throws -> URL {
         guard !vm.state.isActive, vm.installStatus == nil else {
             throw VMError.invalidConfiguration("Shut down “\(vm.config.name)” before backing it up, so the copy is consistent.")
         }
@@ -497,13 +517,84 @@ final class VMLibrary {
         defer { vm.installStatus = nil }
         Log.library.info("Backing up \(vm.config.name, privacy: .public)")
         let source = vm.bundle.url
+        let marker = BackupMarker(machineID: vm.id, machineName: vm.config.name, createdAt: Date())
         do {
-            try await Task.detached(priority: .userInitiated) { try Self.copyPackage(source, to: destination) }.value
+            try await Task.detached(priority: .userInitiated) {
+                try Self.copyPackage(source, to: destination)
+                try JSONEncoder.orbit.encode(marker).write(to: destination.appendingPathComponent(Self.backupMarkerName), options: .atomic)
+            }.value
         } catch {
             try? FileManager.default.removeItem(at: destination)
             throw error
         }
+        vm.config.lastBackupAt = marker.createdAt
+        vm.saveNow()
+        if pruning {
+            for old in backups(of: vm, in: folder).dropFirst(Self.scheduledBackupsKept) {
+                // only a package Orbit marked as a backup of this very machine
+                try? FileManager.default.trashItem(at: old.url, resultingItemURL: nil)
+            }
+        }
         return destination
+    }
+
+    /// Backups of `vm` Orbit made in `folder`, newest first.
+    func backups(of vm: VMInstance, in folder: URL? = nil) -> [Backup] {
+        guard let folder = folder ?? vm.config.backupFolder.map({ URL(fileURLWithPath: $0, isDirectory: true) }) else { return [] }
+        let items = (try? FileManager.default.contentsOfDirectory(at: folder, includingPropertiesForKeys: nil)) ?? []
+        return items.compactMap { url in
+            guard url.pathExtension == VMBundle.fileExtension,
+                  let data = try? Data(contentsOf: url.appendingPathComponent(Self.backupMarkerName)),
+                  let marker = try? JSONDecoder.orbit.decode(BackupMarker.self, from: data),
+                  marker.machineID == vm.id else { return nil }
+            return Backup(url: url, marker: marker)
+        }.sorted { $0.marker.createdAt > $1.marker.createdAt }
+    }
+
+    /// Scheduled backups: after a machine shuts down, when its schedule says one is due and the
+    /// backup drive is connected. Never interrupts anything; a failure is reported once.
+    func backUpIfDue(_ vm: VMInstance) async {
+        guard let interval = vm.config.backupSchedule.interval, let path = vm.config.backupFolder,
+              !vm.state.isActive, vm.installStatus == nil else { return }
+        if let last = vm.config.lastBackupAt, Date().timeIntervalSince(last) < interval { return }
+        let folder = URL(fileURLWithPath: path, isDirectory: true)
+        // an unplugged drive just means the backup waits for next time
+        guard (try? folder.checkResourceIsReachable()) == true else {
+            Log.library.info("Backup drive for \(vm.config.name, privacy: .public) isn't connected")
+            return
+        }
+        do {
+            let backup = try await backUp(vm, to: folder, pruning: true)
+            Notifier.post(title: "Backed up “\(vm.config.name)”", body: backup.lastPathComponent, identifier: "backup-\(vm.id)")
+        } catch {
+            Log.library.error("Scheduled backup failed: \(error.localizedDescription, privacy: .public)")
+            Notifier.post(title: "Couldn’t back up “\(vm.config.name)”", body: ErrorMessages.message(for: error) ?? "", identifier: "backup-\(vm.id)")
+        }
+    }
+
+    // MARK: - Templates and bulk actions
+
+    /// A new machine cloned from a template, ready to use.
+    @discardableResult
+    func createFromTemplate(_ template: VMInstance) async throws -> VMInstance {
+        let copy = try await duplicate(template)
+        copy.config.isTemplate = false
+        copy.config.name = uniqueName(template.config.name.replacingOccurrences(of: " Template", with: ""))
+        copy.config.tags = template.config.tags
+        copy.saveNow()
+        return copy
+    }
+
+    /// Suspend what can be suspended, shut down the rest.
+    func stopAll(suspending: Bool) async {
+        let running = vms.filter { $0.state == .running }
+        await withTaskGroup(of: Void.self) { group in
+            for vm in running {
+                group.addTask { @MainActor in
+                    if suspending && vm.canSuspend && !vm.isDisposableRun { await vm.suspend() } else { await vm.requestStop() }
+                }
+            }
+        }
     }
 
     /// Import an `.orbitvm` or a UTM `.utm` package (cloned, original untouched).
