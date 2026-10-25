@@ -24,6 +24,7 @@ struct OrbitCommands: Commands {
             Divider()
             Link("Privacy and Security", destination: HelpLinks.security)
             Link("Release Notes", destination: HelpLinks.releases)
+            Button("Export Diagnostics…") { Diagnostics.export(library: .shared) }
             Link("Report a Problem…", destination: HelpLinks.issues)
         }
 

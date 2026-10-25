@@ -399,7 +399,21 @@ private struct OverviewGrid: View {
                          detail: "used of \(c.totalDiskGiB) GB",
                          usage: diskTotal > 0 ? Double(vm.diskUsageBytes) / Double(diskTotal) : nil)
                 SpecTile(symbol: "network", caption: "Network", value: c.network.mode.displayName,
-                         detail: c.network.mode == .none ? nil : c.network.macAddress)
+                         detail: vm.guestIPAddress.map { "IP \($0)" } ?? (c.network.mode == .none ? nil : c.network.macAddress))
+                    .contentShape(.rect)
+                    .contextMenu {
+                        if let ip = vm.guestIPAddress {
+                            Button("Copy IP Address") {
+                                NSPasteboard.general.clearContents()
+                                NSPasteboard.general.setString(ip, forType: .string)
+                            }
+                        }
+                        Button("Copy MAC Address") {
+                            NSPasteboard.general.clearContents()
+                            NSPasteboard.general.setString(c.network.macAddress, forType: .string)
+                        }
+                    }
+                    .help(vm.guestIPAddress == nil ? "The machine's address appears here once it is running" : "Control-click to copy the address")
                 SpecTile(symbol: "display", caption: "Display", value: "\(c.display.widthPixels) × \(c.display.heightPixels)",
                          detail: c.display.dynamicResolution ? "Follows window size" : "Fixed")
                 SpecTile(symbol: "bolt", caption: "Engine", value: c.engine == .apple ? "Apple Virtualization" : "QEMU",

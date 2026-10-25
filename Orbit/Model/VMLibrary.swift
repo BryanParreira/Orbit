@@ -250,7 +250,7 @@ final class VMLibrary {
     }
 
     /// Copy a package to another drive, keeping sparse disks sparse.
-    nonisolated private static func copyPackage(_ source: URL, to destination: URL) throws {
+    nonisolated static func copyPackage(_ source: URL, to destination: URL) throws {
         let flags = copyfile_flags_t(COPYFILE_ALL | COPYFILE_RECURSIVE | COPYFILE_CLONE | COPYFILE_DATA_SPARSE)
         guard copyfile(source.path, destination.path, nil, flags) == 0 else {
             throw CocoaError(.fileWriteUnknown, userInfo: [NSFilePathErrorKey: destination.path,
@@ -476,6 +476,34 @@ final class VMLibrary {
             try? FileManager.default.removeItem(at: bundle.url)
             throw error
         }
+    }
+
+    /// A full copy of a stopped machine in `folder` (an external drive, a NAS), independent of
+    /// the library: it can be imported again with File → Import. The machine itself is untouched.
+    @discardableResult
+    func backUp(_ vm: VMInstance, to folder: URL) async throws -> URL {
+        guard !vm.state.isActive, vm.installStatus == nil else {
+            throw VMError.invalidConfiguration("Shut down “\(vm.config.name)” before backing it up, so the copy is consistent.")
+        }
+        try validateLocation(folder)
+        vm.saveNow()
+        let needed = await Self.allocatedSize(of: vm.bundle.url)
+        if let free = HostInfo.freeSpaceBytes(at: folder), free < needed + ResourceGuard.minimumFreeToStart {
+            throw VMError.invalidConfiguration("The backup needs \(needed.formattedBytes), but only \(free.formattedBytes) is free there. Free up space or choose another drive.")
+        }
+        let stamp = Date.now.formatted(.iso8601.year().month().day())
+        let destination = Self.uniquePackageURL(named: "\(vm.config.name) Backup \(stamp)", in: folder)
+        vm.installStatus = "Backing up…"
+        defer { vm.installStatus = nil }
+        Log.library.info("Backing up \(vm.config.name, privacy: .public)")
+        let source = vm.bundle.url
+        do {
+            try await Task.detached(priority: .userInitiated) { try Self.copyPackage(source, to: destination) }.value
+        } catch {
+            try? FileManager.default.removeItem(at: destination)
+            throw error
+        }
+        return destination
     }
 
     /// Import an `.orbitvm` or a UTM `.utm` package (cloned, original untouched).

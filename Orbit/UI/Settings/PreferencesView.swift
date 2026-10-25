@@ -18,6 +18,7 @@ private struct GeneralPreferences: View {
     @Environment(VMLibrary.self) private var library
     @AppStorage(PreferenceKey.showMenuBarExtra) private var showMenuBarExtra = true
     @AppStorage(PreferenceKey.captureSystemKeys) private var captureSystemKeys = true
+    @AppStorage(PreferenceKey.notifications) private var notifications = true
     @State private var isPicking = false
 
     var body: some View {
@@ -43,6 +44,7 @@ private struct GeneralPreferences: View {
             Section("Behavior") {
                 Toggle("Show Orbit in the menu bar", isOn: $showMenuBarExtra)
                 Toggle("Send system shortcuts (⌘Tab, ⌘Space) to guests", isOn: $captureSystemKeys)
+                Toggle("Notify me when downloads and installs finish", isOn: $notifications)
             }
         }
         .formStyle(.grouped)

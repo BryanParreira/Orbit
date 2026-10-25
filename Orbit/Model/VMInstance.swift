@@ -22,6 +22,8 @@ final class VMInstance: Identifiable {
     private(set) var hasSavedState = false
     private(set) var snapshots: [VMSnapshot] = []
     private(set) var diskUsageBytes: Int64 = 0
+    /// The guest's address on the network, once it has one.
+    private(set) var guestIPAddress: String?
     var screenshot: NSImage?
     var installProgress: Double?
     var installStatus: String?
@@ -63,6 +65,7 @@ final class VMInstance: Identifiable {
             guard state == .stopped, !isPreparingStart else { return }
             isPreparingStart = true
             defer { isPreparingStart = false }
+            Log.lifecycle.info("Starting \(self.config.name, privacy: .public) (\(self.config.engine.rawValue, privacy: .public), \(self.config.guestOS.rawValue, privacy: .public))")
             try ResourceGuard.checkCanStart(self, library: VMLibrary.shared)
             try PackageValidator.checkFiles(of: bundle)
             if !options.contains(.disposable), await takeAutomaticSnapshotIfDue() {
@@ -388,7 +391,10 @@ final class VMInstance: Identifiable {
                 // disks grow as the guest writes; keep the Storage figure current
                 let disks = self.config.disks.filter { !$0.isRemovable && !$0.isExternal }.map(self.bundle.diskURL(for:))
                 self.diskUsageBytes = disks.reduce(0) { $0 + DiskImageService.allocatedBytes(at: $1) }
+                self.refreshGuestAddress()
                 guard let free = ResourceGuard.lowDiskSpace(for: self) else { return }
+                Log.lifecycle.warning("Pausing \(self.config.name, privacy: .public): \(free) bytes free")
+                Notifier.post(title: "“\(self.config.name)” was paused", body: "Only \(free.formattedBytes) is left on its disk. Free up space, then resume it.", identifier: "lowdisk-\(self.id)")
                 await self.pause()
                 self.lastError = "“\(self.config.name)” was paused because only \(free.formattedBytes) is left on its disk. Free up space, then resume it."
             }
@@ -404,6 +410,30 @@ final class VMInstance: Identifiable {
         portForwarder = forwarder
         if !problems.isEmpty {
             lastError = problems.joined(separator: "\n") + "\nAnother app may be using the port. Choose a different Mac port in Settings → Network."
+        }
+    }
+
+    /// Looks up the guest's IP address: from the shared network's lease table (Apple engine), or
+    /// QEMU's fixed user-mode address.
+    func refreshGuestAddress() {
+        guard state == .running else { guestIPAddress = nil; return }
+        switch (config.engine, config.network.mode) {
+        case (_, .none): guestIPAddress = nil
+        case (.apple, .nat), (.apple, .hostOnly): guestIPAddress = GuestNetwork.ipAddress(forMAC: config.network.macAddress)
+        case (.qemu, .nat): guestIPAddress = GuestNetwork.qemuUserModeAddress
+        default: guestIPAddress = nil
+        }
+    }
+
+    /// A fresh guest asks for its address a few seconds after booting.
+    private func pollGuestAddress() {
+        Task { @MainActor [weak self] in
+            for _ in 0..<20 {
+                guard let self, self.state == .running || self.state == .starting else { return }
+                self.refreshGuestAddress()
+                if self.guestIPAddress != nil { return }
+                try? await Task.sleep(for: .seconds(3))
+            }
         }
     }
 
@@ -456,13 +486,16 @@ final class VMInstance: Identifiable {
         backend.onStateChange = { [weak self] state, error in
             guard let self else { return }
             self.state = state
+            Log.lifecycle.info("\(self.config.name, privacy: .public) is now \(String(describing: state), privacy: .public)")
             if state == .running {
                 self.startPortForwarding()
+                self.pollGuestAddress()
             }
             if state == .stopped {
                 self.portForwarder?.stop()
                 self.portForwarder = nil
                 self.startedAt = nil
+                self.guestIPAddress = nil
                 self.isDisposableRun = false
                 self.screenshotTimer?.invalidate()
                 self.healthTimer?.invalidate()
@@ -486,6 +519,7 @@ final class VMInstance: Identifiable {
 
     /// Show an error to the user, unless it was a cancellation.
     func report(_ error: Error) {
+        Log.lifecycle.error("\(self.config.name, privacy: .public): \(String(describing: error), privacy: .public)")
         if let message = ErrorMessages.message(for: error) {
             lastError = message
         }

@@ -107,6 +107,7 @@ enum VMCreator {
 
     /// Download + install phase, runs after the VM is visible in the library.
     private static func finish(_ vm: VMInstance, draft: VMDraft, library: VMLibrary) async {
+        var failed = false
         do {
             if let source = draft.existingDisk, let format = draft.existingDiskFormat {
                 vm.installStatus = format.isNative(to: draft.engine) ? "Importing disk…" : "Converting \(format.displayName) disk…"
@@ -178,7 +179,15 @@ enum VMCreator {
                 }
             }
         } catch {
+            failed = true
+            Log.library.error("Setting up \(vm.config.name, privacy: .public) failed: \(error.localizedDescription, privacy: .public)")
             vm.report(error)
+            if ErrorMessages.message(for: error) != nil {
+                Notifier.post(title: "Couldn’t set up “\(vm.config.name)”", body: ErrorMessages.message(for: error) ?? "", identifier: "setup-\(vm.id)")
+            }
+        }
+        if !failed, vm.lastError == nil {
+            Notifier.post(title: "“\(vm.config.name)” is ready", body: draft.guestOS == .macOS ? "macOS is installed. Open Orbit to start it." : "The installer is ready. Open Orbit to continue.", identifier: "setup-\(vm.id)")
         }
         vm.installStatus = nil
         vm.installProgress = nil
