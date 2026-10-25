@@ -76,6 +76,9 @@ struct LibraryView: View {
                 DropOverlay()
             }
         }
+        .task(id: library.vms.map { "\($0.id)\($0.config.name)" }) {
+            SpotlightIndexer.reindex(library)
+        }
         .onAppear {
             router.openWindowAction = openWindow
             if router.selection == nil { router.selection = AppRouter.galleryID }

@@ -120,6 +120,10 @@ When the machine starts for the first time it boots from the installer. Follow t
 - **Text size (Linux):** if text looks too small or too large, use the **Aa** button in the machine window's toolbar, or the machine's settings (**⌘I**) → Display → **Text size**. It changes immediately. *Large* matches macOS and is the default. *Sharp* gives the full Retina resolution.
 - **Menu bar:** the planet icon in the menu bar shows every machine and lets you start, pause or stop them without opening the library. A moon appears on the ring while machines are running.
 
+- **IP address:** a running machine's address shows in the Network tile on its page. Control-click the tile to copy it.
+- **Back up:** **Back Up…** in a machine's menu copies it to a folder or drive you choose, as an `.orbitvm` package you can import again. Shut the machine down first. Snapshots live inside the machine, so a backup on another drive is what protects you from a disk failure.
+- **Shortcuts and Spotlight:** machines appear in Spotlight, and the Shortcuts app has actions to start, shut down, suspend and snapshot a machine, and to get its IP address. From Terminal: `shortcuts run "Start Dev VM"`.
+
 Closing a machine's window doesn't stop it. It keeps running in the background, and you can reopen it from the library or the menu bar.
 
 ---
@@ -351,6 +355,8 @@ If you installed QEMU through Orbit, remove it with `brew uninstall qemu` (and `
 **Windows setup starts over after a restart.** Press no key at *Press any key to boot from CD or DVD* during setup's restarts. Once Windows is installed, eject the installer.
 
 **Keyboard shortcuts go to macOS instead of the guest.** Turn on the ⌘ button in the machine window's toolbar.
+
+**Something else is wrong.** **Help → Export Diagnostics…** saves a plain-text report with your Mac's details, a summary of your machines and Orbit's recent log. It has no machine names, file paths or personal data, and Orbit doesn't send it anywhere. Read it, then attach it to a report if you want help.
 
 Still stuck? [Report a problem](https://github.com/BryanParreira/Orbit/issues/new) and include what you were doing and the exact message.
 

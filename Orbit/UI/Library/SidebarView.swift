@@ -109,6 +109,7 @@ struct SidebarRow: View {
             }
         }
         .padding(.vertical, 3)
+        .accessibilityElement(children: .combine)
     }
 }
 

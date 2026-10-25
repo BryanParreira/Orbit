@@ -159,13 +159,16 @@ struct OrbitMark: View {
 
 struct StatusDot: View {
     let state: VMState
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
         Circle()
             .fill(state.tint)
             .frame(width: 7, height: 7)
+            .accessibilityElement()
+            .accessibilityLabel(state.label)
             .overlay {
-                if state.isBusy || state == .installing {
+                if (state.isBusy || state == .installing) && !reduceMotion {
                     Circle().stroke(Color.secondary.opacity(0.6), lineWidth: 1.5).scaleEffect(1.9)
                         .phaseAnimator([0.2, 1]) { view, phase in view.opacity(phase) }
                 }
@@ -230,6 +233,7 @@ struct SpecTile: View {
         .frame(maxWidth: .infinity, minHeight: 74, alignment: .topLeading)
         .padding(14)
         .surface()
+        .accessibilityElement(children: .combine)
     }
 }
 

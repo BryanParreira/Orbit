@@ -184,6 +184,8 @@ private struct PreviewView: View {
             .overlay { shape.strokeBorder(Color.white.opacity(0.08)) }
             .shadow(color: .black.opacity(0.22), radius: 24, y: 12)
             .onHover { hovering = $0 }
+            .accessibilityElement(children: .contain)
+            .accessibilityLabel("\(vm.config.name) screen, \(vm.state.label)")
             .onTapGesture(count: 2) {
                 Task { await VMActions.startAndShow(vm, openWindow: openWindow) }
             }
@@ -233,6 +235,7 @@ private struct PreviewView: View {
             .scaleEffect(hovering ? 1.05 : 1)
             .animation(.spring(duration: 0.3), value: hovering)
             .help(vm.hasSavedState ? "Resume where you left off" : "Start")
+            .accessibilityLabel(vm.hasSavedState ? "Resume \(vm.config.name)" : "Start \(vm.config.name)")
         } else if vm.state == .running && vm.hasEmbeddedDisplay {
             Button {
                 openWindow(id: SceneID.display, value: vm.id)
@@ -572,11 +575,36 @@ extension View {
 
 private struct ErrorAlert: ViewModifier {
     let vm: VMInstance
+    @Environment(\.openSettings) private var openSettings
+    @Environment(\.openWindow) private var openWindow
+
+    /// Offer the fix when the message points at one.
+    private var suggestsSettings: Bool {
+        guard let text = vm.lastError else { return false }
+        return text.contains("Settings") || text.localizedCaseInsensitiveContains("free up space") || text.contains("disk is full")
+    }
 
     func body(content: Content) -> some View {
-        content.alert("Something went wrong",
+        content.alert("“\(vm.config.name)” needs attention",
                       isPresented: Binding(get: { vm.lastError != nil }, set: { if !$0 { vm.lastError = nil } })) {
             Button("OK", role: .cancel) { vm.lastError = nil }
+            if suggestsSettings {
+                Button(vm.lastError?.contains("(⌘I)") == true ? "Open Machine Settings" : "Open Storage Settings") {
+                    let machineSettings = vm.lastError?.contains("(⌘I)") == true
+                    vm.lastError = nil
+                    if machineSettings {
+                        AppRouter.shared.showLibrary()
+                        AppRouter.shared.selection = vm.id
+                        AppRouter.shared.isShowingInspector = true
+                    } else {
+                        openSettings()
+                    }
+                }
+            }
+            Button("Export Diagnostics…") {
+                vm.lastError = nil
+                Diagnostics.export(library: .shared)
+            }
         } message: {
             Text(vm.lastError ?? "")
         }
