@@ -244,7 +244,8 @@ struct AppleConfigurationTests {
     }
 
     @Test(arguments: [ISOResolver.ubuntuDesktop, .ubuntuServer, .fedoraWorkstation, .debianNetinst, .alpineVirt,
-                      .kaliInstaller, .rockyMinimal, .almaMinimal, .openSUSETumbleweed, .nixosMinimal, .freeBSD])
+                      .kaliInstaller, .rockyMinimal, .almaMinimal, .openSUSETumbleweed, .nixosMinimal, .freeBSD,
+                      .fedoraKDE, .fedoraServer, .centosStream, .gentooMinimal, .voidXFCE])
     func distroResolves(_ resolver: ISOResolver) async throws {
         let resolved = try await resolver.resolve()
         #expect(resolved.url.pathExtension == "iso")

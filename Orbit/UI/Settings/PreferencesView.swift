@@ -274,6 +274,8 @@ private struct UpdatePreferences: View {
 }
 
 private struct AboutPreferences: View {
+    @State private var legal: LegalDocument?
+
     var body: some View {
         VStack(spacing: 12) {
             Image(nsImage: NSApp.applicationIconImage)
@@ -289,7 +291,17 @@ private struct AboutPreferences: View {
                 .frame(maxWidth: 380)
             Link("github.com/utmapp/UTM", destination: URL(string: "https://github.com/utmapp/UTM")!)
                 .font(.callout)
+            HStack(spacing: 14) {
+                ForEach(LegalDocument.allCases) { document in
+                    Button(document.title) { legal = document }
+                }
+                Link("Security", destination: HelpLinks.security)
+            }
+            .buttonStyle(.link)
+            .font(.callout)
+            .padding(.top, 6)
         }
+        .sheet(item: $legal) { LegalSheet(selection: $0) }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
     }
 }

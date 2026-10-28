@@ -54,13 +54,22 @@ struct InstallGuide {
                 s("Install the GRUB boot loader: Yes, on /dev/vda"),
                 s("Installation complete: Continue", "Then click Eject next to “Installer attached” in Orbit."),
             ], moreInfo: URL(string: config.templateID == "kali" ? "https://www.kali.org/docs/installation/hard-disk-install/" : "https://www.debian.org/releases/stable/arm64/"))
-        case "fedora":
+        case "fedora", "fedora-kde":
             return InstallGuide(steps: [
                 s("Install Fedora (or Install to Hard Drive)"),
                 s("Language and keyboard"),
                 s("Installation destination: the virtual disk, automatic partitioning", disk),
                 s("Install, then Restart when it's done", "Then click Eject next to “Installer attached” in Orbit. Fedora asks for your account on first start."),
             ], moreInfo: URL(string: "https://docs.fedoraproject.org/en-US/fedora/latest/getting-started/"))
+        case "fedora-server", "centos":
+            return InstallGuide(steps: [
+                s("Language, then Continue"),
+                s("Installation source: leave Auto-detected", "This installer downloads the system itself, so it needs the network (already connected through Orbit)."),
+                s("Software selection: Minimal Install or Server", "Pick a desktop here only if you want one."),
+                s("Installation Destination: select the virtual disk, then Done", disk),
+                s("Root password and/or User creation"),
+                s("Begin Installation, then Reboot System", "Then click Eject next to “Installer attached” in Orbit."),
+            ])
         case "rocky", "alma":
             return InstallGuide(steps: [
                 s("Wait for the installer", "It checks its own disc first; the screen stays dark for up to 3 minutes."),
@@ -91,6 +100,21 @@ struct InstallGuide {
                 s("Partition /dev/vda, then nixos-generate-config and nixos-install", disk),
                 s("Type reboot", "Then click Eject next to “Installer attached” in Orbit."),
             ], moreInfo: URL(string: "https://nixos.org/manual/nixos/stable/#sec-installation-manual"))
+        case "gentoo":
+            return InstallGuide(steps: [
+                s("Gentoo installs from the command line", "Follow the Handbook's installation steps; the disk is /dev/vda."),
+                s("Partition /dev/vda, then unpack the stage file", disk),
+                s("Install a kernel and a boot loader", "Use UEFI: the machine boots with UEFI firmware."),
+                s("Type reboot", "Then click Eject next to “Installer attached” in Orbit."),
+            ], moreInfo: URL(string: "https://wiki.gentoo.org/wiki/Handbook:ARM64/Full/Installation"))
+        case "void":
+            return InstallGuide(steps: [
+                s("Log in as root, password “voidlinux”"),
+                s("Type void-installer and press Return"),
+                s("Keyboard, network, source: Local", "Local installs from the disc; Network downloads the newest packages."),
+                s("Partition: select /dev/vda, then Filesystems", disk),
+                s("Install, then reboot", "Then click Eject next to “Installer attached” in Orbit."),
+            ], moreInfo: URL(string: "https://docs.voidlinux.org/installation/live-images/guide.html"))
         case "freebsd":
             return InstallGuide(steps: [
                 s("Install, then keymap and hostname"),

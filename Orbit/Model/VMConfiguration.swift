@@ -309,6 +309,8 @@ struct VMConfiguration: Codable, Identifiable, Hashable {
     var bootFromInstaller = true
     /// Start this machine whenever Orbit opens.
     var startWithOrbit = false
+    /// Ask for Touch ID or the Mac's password before the machine starts.
+    var requireAuthentication = false
     var automaticSnapshots: AutomaticSnapshots = .off
     var qemu = QEMUOptions()
     /// Free-form labels for finding machines in a big library.
@@ -368,6 +370,7 @@ extension VMConfiguration {
         suspendOnQuit = try c.decodeIfPresent(Bool.self, forKey: .suspendOnQuit) ?? defaults.suspendOnQuit
         bootFromInstaller = try c.decodeIfPresent(Bool.self, forKey: .bootFromInstaller) ?? false
         startWithOrbit = try c.decodeIfPresent(Bool.self, forKey: .startWithOrbit) ?? defaults.startWithOrbit
+        requireAuthentication = try c.decodeIfPresent(Bool.self, forKey: .requireAuthentication) ?? false
         automaticSnapshots = (try? c.decodeIfPresent(AutomaticSnapshots.self, forKey: .automaticSnapshots)) ?? defaults.automaticSnapshots
         qemu = try c.decodeIfPresent(QEMUOptions.self, forKey: .qemu) ?? defaults.qemu
         tags = try c.decodeIfPresent([String].self, forKey: .tags) ?? []

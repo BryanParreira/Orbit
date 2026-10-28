@@ -37,6 +37,10 @@ struct OSTemplate: Identifiable, Hashable {
                    symbol: "server.rack", defaultDiskGiB: 32, source: .resolver(.ubuntuServer), recommendsRosetta: true),
         OSTemplate(id: "fedora", name: "Fedora", subtitle: "Workstation · ARM64", guestOS: .linux, engine: .apple, architecture: .arm64,
                    symbol: "f.circle.fill", defaultDiskGiB: 64, source: .resolver(.fedoraWorkstation), recommendsRosetta: true),
+        OSTemplate(id: "fedora-kde", name: "Fedora KDE", subtitle: "Plasma desktop · ARM64", guestOS: .linux, engine: .apple, architecture: .arm64,
+                   symbol: "f.circle.fill", defaultDiskGiB: 64, source: .resolver(.fedoraKDE), recommendsRosetta: true),
+        OSTemplate(id: "fedora-server", name: "Fedora Server", subtitle: "Network install · ARM64", guestOS: .linux, engine: .apple, architecture: .arm64,
+                   symbol: "server.rack", defaultDiskGiB: 32, source: .resolver(.fedoraServer), recommendsRosetta: true),
         OSTemplate(id: "debian", name: "Debian", subtitle: "Stable netinst · ARM64", guestOS: .linux, engine: .apple, architecture: .arm64,
                    symbol: "tornado", defaultDiskGiB: 48, source: .resolver(.debianNetinst), recommendsRosetta: true),
         OSTemplate(id: "kali", name: "Kali Linux", subtitle: "Security testing · ARM64", guestOS: .linux, engine: .apple, architecture: .arm64,
@@ -45,10 +49,16 @@ struct OSTemplate: Identifiable, Hashable {
                    symbol: "mountain.2", defaultDiskGiB: 32, source: .resolver(.rockyMinimal), recommendsRosetta: true),
         OSTemplate(id: "alma", name: "AlmaLinux", subtitle: "Enterprise · RHEL-compatible", guestOS: .linux, engine: .apple, architecture: .arm64,
                    symbol: "leaf", defaultDiskGiB: 32, source: .resolver(.almaMinimal), recommendsRosetta: true),
+        OSTemplate(id: "centos", name: "CentOS Stream", subtitle: "Enterprise · network install", guestOS: .linux, engine: .apple, architecture: .arm64,
+                   symbol: "circle.grid.cross.fill", defaultDiskGiB: 32, source: .resolver(.centosStream), recommendsRosetta: true),
         OSTemplate(id: "opensuse", name: "openSUSE", subtitle: "Tumbleweed rolling · ARM64", guestOS: .linux, engine: .apple, architecture: .arm64,
                    symbol: "tortoise", defaultDiskGiB: 48, source: .resolver(.openSUSETumbleweed), recommendsRosetta: true),
         OSTemplate(id: "nixos", name: "NixOS", subtitle: "Declarative · ARM64", guestOS: .linux, engine: .apple, architecture: .arm64,
                    symbol: "snowflake", defaultDiskGiB: 32, source: .resolver(.nixosMinimal), recommendsRosetta: true),
+        OSTemplate(id: "gentoo", name: "Gentoo", subtitle: "Build it yourself · ARM64", guestOS: .linux, engine: .apple, architecture: .arm64,
+                   symbol: "hammer.fill", defaultDiskGiB: 64, source: .resolver(.gentooMinimal)),
+        OSTemplate(id: "void", name: "Void Linux", subtitle: "Independent · XFCE live", guestOS: .linux, engine: .apple, architecture: .arm64,
+                   symbol: "circle.dashed", defaultDiskGiB: 32, source: .resolver(.voidXFCE)),
         OSTemplate(id: "alpine", name: "Alpine", subtitle: "Tiny & fast · ARM64", guestOS: .linux, engine: .apple, architecture: .arm64,
                    symbol: "mountain.2.fill", defaultDiskGiB: 16, source: .resolver(.alpineVirt)),
         OSTemplate(id: "linux-custom", name: "Other Linux", subtitle: "Any ARM64 ISO · native", guestOS: .linux, engine: .apple, architecture: .arm64,
@@ -72,8 +82,14 @@ struct OSTemplate: Identifiable, Hashable {
         switch id {
         case "rocky", "alma":
             "The installer checks its own disc first, and the screen stays dark for up to 3 minutes before setup appears. That's normal. To skip the check, choose “Install \(name)…” in the first menu."
-        case "fedora", "ubuntu":
+        case "fedora", "fedora-kde", "ubuntu":
             "The live desktop takes a minute or two to appear on the first start."
+        case "centos", "fedora-server":
+            "This installer downloads the system from the internet during setup, so keep the network connected. The screen can stay dark for a minute at first."
+        case "gentoo":
+            "A text-mode installer, not a guided one: follow the Gentoo Handbook (wiki.gentoo.org/wiki/Handbook:AMD64 has the same steps for ARM64). The first screen is a login prompt; the root account has no password."
+        case "void":
+            "A live desktop. Log in as root with the password “voidlinux”, then run void-installer to install to the disk."
         case "windows-arm":
             "Orbit answers “Press any key to boot from CD” for you. Setup appears after about a minute."
         default:
@@ -86,6 +102,11 @@ enum ISOResolver: Hashable {
     case ubuntuDesktop
     case ubuntuServer
     case fedoraWorkstation
+    case fedoraKDE
+    case fedoraServer
+    case centosStream
+    case gentooMinimal
+    case voidXFCE
     case debianNetinst
     case alpineVirt
     case kaliInstaller
@@ -120,15 +141,38 @@ enum ISOResolver: Hashable {
                                     checksumURL: dir.appendingPathComponent("SHA256SUMS"))
                 }
             }
-        case .fedoraWorkstation:
+        case .fedoraWorkstation, .fedoraKDE, .fedoraServer:
+            let (edition, isIso): (String, (String) -> Bool) = switch self {
+            case .fedoraKDE: ("KDE", { $0.hasSuffix(".iso") })
+            case .fedoraServer: ("Server", { $0.hasSuffix(".iso") && $0.contains("netinst") })
+            default: ("Workstation", { $0.hasSuffix(".iso") })
+            }
             let root = URL(string: "https://dl.fedoraproject.org/pub/fedora/linux/releases/")!
             let releases = try await Self.links(at: root, matching: #"^\d+/$"#).compactMap { Int($0.dropLast()) }.sorted(by: >)
             for release in releases.prefix(3) {
-                let dir = root.appendingPathComponent("\(release)/Workstation/aarch64/iso/")
-                guard let names = try? await Self.links(at: dir, matching: #"^Fedora-Workstation-.*aarch64.*(\.iso|CHECKSUM)$"#),
-                      let iso = names.first(where: { $0.hasSuffix(".iso") }) else { continue }
+                let dir = root.appendingPathComponent("\(release)/\(edition)/aarch64/iso/")
+                guard let names = try? await Self.links(at: dir, matching: "^Fedora-\(edition)-.*aarch64.*(\\.iso|CHECKSUM)$"),
+                      let iso = names.first(where: isIso) else { continue }
                 return Resolved(url: dir.appendingPathComponent(iso), version: "\(release)",
                                 checksumURL: names.first { $0.hasSuffix("CHECKSUM") }.map(dir.appendingPathComponent))
+            }
+        case .centosStream:
+            // the "latest" name is an alias; the dated file it points to is what gets cached
+            let dir = URL(string: "https://mirror.stream.centos.org/10-stream/BaseOS/aarch64/iso/")!
+            if let iso = try await Self.links(at: dir, matching: #"^CentOS-Stream-10-\d+\.\d+-aarch64-boot\.iso$"#).max(by: Self.versionOrder) {
+                return Resolved(url: dir.appendingPathComponent(iso), version: "Stream 10", checksumURL: dir.appendingPathComponent(iso + ".SHA256SUM"))
+            }
+        case .gentooMinimal:
+            let dir = URL(string: "https://distfiles.gentoo.org/releases/arm64/autobuilds/current-install-arm64-minimal/")!
+            if let iso = try await Self.links(at: dir, matching: #"^install-arm64-minimal-\d+T\d+Z\.iso$"#).max() {
+                let date = iso.firstMatch(of: /\d{8}/).map { String($0.output) } ?? iso
+                return Resolved(url: dir.appendingPathComponent(iso), version: date, checksumURL: dir.appendingPathComponent(iso + ".sha256"))
+            }
+        case .voidXFCE:
+            let dir = URL(string: "https://repo-default.voidlinux.org/live/current/")!
+            if let iso = try await Self.links(at: dir, matching: #"^void-live-aarch64-\d+-xfce\.iso$"#).max() {
+                return Resolved(url: dir.appendingPathComponent(iso), version: iso.firstMatch(of: /\d{8}/).map { String($0.output) } ?? iso,
+                                checksumURL: dir.appendingPathComponent("sha256sum.txt"))
             }
         case .debianNetinst:
             let dir = URL(string: "https://cdimage.debian.org/debian-cd/current/arm64/iso-cd/")!
@@ -224,7 +268,10 @@ extension OSTemplate {
         switch id {
         case "macos": "logo-apple"
         case "ubuntu": "logo-ubuntu"
-        case "fedora": "logo-fedora"
+        case "fedora", "fedora-kde", "fedora-server": "logo-fedora"
+        case "centos": "logo-centos"
+        case "gentoo": "logo-gentoo"
+        case "void": "logo-void"
         case "debian": "logo-debian"
         case "alpine": "logo-alpine"
         case "windows-arm": "logo-windows"

@@ -40,6 +40,13 @@ targets:
       - path: Orbit
         excludes:
           - "**/*.md"
+      # shown in the app: Settings → About → Legal
+      - path: Legal
+        buildPhase: resources
+      - path: NOTICE
+        buildPhase: resources
+      - path: ThirdParty/UTM-LICENSE.txt
+        buildPhase: resources
     dependencies:
       - package: Sparkle
     info:

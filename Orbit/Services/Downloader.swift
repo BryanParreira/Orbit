@@ -81,7 +81,24 @@ final class DownloadTask {
                 }
             }
         }
-        try await downloadResuming(session: session, delegate: delegate, file: file)
+        if let total = await Self.segmentableSize(of: source) {
+            do {
+                try await downloadSegmented(total: total, file: file)
+            } catch let error as URLError where error.code == .cancelled {
+                throw error
+            } catch is CancellationError {
+                throw CancellationError()
+            } catch {
+                // a server that dislikes parallel requests still serves one stream
+                Log.library.error("Parallel download failed, using one connection: \(error.localizedDescription, privacy: .public)")
+                guard !isCancelled else { throw URLError(.cancelled) }
+                try file.restart()
+                receivedBytes = 0
+                try await downloadResuming(session: session, delegate: delegate, file: file)
+            }
+        } else {
+            try await downloadResuming(session: session, delegate: delegate, file: file)
+        }
         file.close()
         try? FileManager.default.removeItem(at: destination)
         try FileManager.default.moveItem(at: staging, to: destination)
@@ -92,10 +109,82 @@ final class DownloadTask {
 
     func cancel() {
         isCancelled = true
+        cancelled.withLock { $0 = true }
         session?.invalidateAndCancel()
+        segmentSessions.withLock { $0.forEach { $0.invalidateAndCancel() } }
     }
 
-    static let maximumRetries = 5
+    // MARK: - Parallel segments
+
+    /// One connection to a distant mirror rarely fills a fast line. Large files are fetched in
+    /// several ranges at once, each written straight to its place in the staging file.
+    nonisolated static let segmentCount = 8
+    nonisolated(unsafe) static var minimumSegmentedSize: Int64 = 128 << 20
+
+    @ObservationIgnored private let cancelled = Locked(false)
+    @ObservationIgnored private let segmentSessions = Locked<[URLSession]>([])
+
+    /// The file's size when the server answers byte-range requests and the file is big enough
+    /// to be worth splitting.
+    nonisolated static func segmentableSize(of url: URL) async -> Int64? {
+        var request = URLRequest(url: url)
+        request.setValue("bytes=0-0", forHTTPHeaderField: "Range")
+        request.timeoutInterval = 20
+        guard let (_, response) = try? await URLSession.shared.data(for: request, delegate: RedirectPolicy()),
+              let http = response as? HTTPURLResponse, http.statusCode == 206,
+              let range = http.value(forHTTPHeaderField: "Content-Range"),
+              let total = range.split(separator: "/").last.flatMap({ Int64($0) }),
+              total >= minimumSegmentedSize else { return nil }
+        return total
+    }
+
+    /// Splits `0..<total` into `count` contiguous inclusive ranges.
+    nonisolated static func segments(total: Int64, count: Int) -> [ClosedRange<Int64>] {
+        let size = (total + Int64(count) - 1) / Int64(count)
+        return stride(from: Int64(0), to: total, by: Int(size)).map { start in
+            start...min(total - 1, start + size - 1)
+        }
+    }
+
+    private func downloadSegmented(total: Int64, file: StagingFile) async throws {
+        try file.preallocate(total)
+        expectedBytes = total
+        let counter = Locked<Int64>(0)
+        sampleStart = (Date(), 0)
+        let url = source
+        let cancelledFlag = cancelled
+        try await withThrowingTaskGroup(of: Void.self) { group in
+            for range in Self.segments(total: total, count: Self.segmentCount) {
+                group.addTask { [weak self] in
+                    let segment = Segment(range: range, file: file) { added in
+                        let received = counter.withLock { $0 += added; return $0 }
+                        Task { @MainActor in self?.report(received) }
+                    }
+                    try await segment.run(url: url) { session in
+                        self?.segmentSessions.withLock { $0.append(session) }
+                    } isCancelled: { cancelledFlag.withLock { $0 } }
+                }
+            }
+            try await group.waitForAll()
+        }
+        receivedBytes = total
+    }
+
+    @ObservationIgnored private var sampleStart = (date: Date(), bytes: Int64(0))
+
+    private func report(_ received: Int64) {
+        guard received > receivedBytes else { return }
+        receivedBytes = received
+        let now = Date()
+        let elapsed = now.timeIntervalSince(sampleStart.date)
+        if elapsed >= 0.5 {
+            let instant = Double(max(0, received - sampleStart.bytes)) / elapsed
+            bytesPerSecond = bytesPerSecond == 0 ? instant : bytesPerSecond * 0.7 + instant * 0.3
+            sampleStart = (now, received)
+        }
+    }
+
+    nonisolated static let maximumRetries = 5
 
     /// Mirrors drop long downloads now and then, and Wi-Fi blips. Ask for the rest of the file
     /// (or start over when the server can't resume) instead of failing a 9 GB download at 90%.
@@ -164,6 +253,122 @@ final class DownloadTask {
             try? handle?.close()
             handle = nil
         }
+
+        /// Reserve the whole file so segments can write anywhere in it.
+        func preallocate(_ bytes: Int64) throws {
+            try handle?.truncate(atOffset: UInt64(bytes))
+        }
+
+        /// Safe from several threads at once: each call names its own offset.
+        func write(_ data: Data, at offset: Int64) throws {
+            guard let fd = handle?.fileDescriptor else { throw URLError(.cancelled) }
+            try data.withUnsafeBytes { buffer in
+                var done = 0
+                while done < buffer.count {
+                    let n = pwrite(fd, buffer.baseAddress! + done, buffer.count - done, off_t(offset) + off_t(done))
+                    if n < 0 { throw POSIXError(POSIXErrorCode(rawValue: errno) ?? .EIO) }
+                    done += n
+                }
+            }
+        }
+    }
+
+    /// Redirects stay on HTTPS: a mirror can't bounce a download to plain HTTP.
+    final class RedirectPolicy: NSObject, URLSessionTaskDelegate, @unchecked Sendable {
+        func urlSession(_ session: URLSession, task: URLSessionTask, willPerformHTTPRedirection response: HTTPURLResponse,
+                        newRequest request: URLRequest, completionHandler: @escaping (URLRequest?) -> Void) {
+            completionHandler(request.url?.scheme == "https" ? request : nil)
+        }
+    }
+
+    /// One byte range of the file, fetched on its own connection and retried where it stopped.
+    private final class Segment: NSObject, URLSessionDataDelegate, @unchecked Sendable {
+        private let end: Int64
+        private var position: Int64
+        private let file: StagingFile
+        private let onBytes: (Int64) -> Void
+        private var failure: Error?
+        private var finish: ((Result<Void, Error>) -> Void)?
+
+        init(range: ClosedRange<Int64>, file: StagingFile, onBytes: @escaping (Int64) -> Void) {
+            position = range.lowerBound
+            end = range.upperBound
+            self.file = file
+            self.onBytes = onBytes
+        }
+
+        func run(url: URL, register: (URLSession) -> Void, isCancelled: @escaping () -> Bool) async throws {
+            var attempts = 0
+            while position <= end {
+                if isCancelled() { throw URLError(.cancelled) }
+                var request = URLRequest(url: url)
+                request.setValue("bytes=\(position)-\(end)", forHTTPHeaderField: "Range")
+                let configuration = URLSessionConfiguration.default
+                configuration.requestCachePolicy = .reloadIgnoringLocalCacheData
+                configuration.timeoutIntervalForResource = 60 * 60 * 6
+                let queue = OperationQueue()
+                queue.maxConcurrentOperationCount = 1
+                let session = URLSession(configuration: configuration, delegate: self, delegateQueue: queue)
+                register(session)
+                failure = nil
+                do {
+                    try await withCheckedThrowingContinuation { (continuation: CheckedContinuation<Void, Error>) in
+                        finish = { continuation.resume(with: $0) }
+                        session.dataTask(with: request).resume()
+                    }
+                    session.finishTasksAndInvalidate()
+                } catch let error as URLError where DownloadTask.isTransient(error) && attempts < DownloadTask.maximumRetries {
+                    session.invalidateAndCancel()
+                    attempts += 1
+                    try await Task.sleep(for: .seconds(min(30, 2 << attempts)))
+                } catch {
+                    session.invalidateAndCancel()
+                    throw error
+                }
+            }
+        }
+
+        func urlSession(_ session: URLSession, task: URLSessionTask, willPerformHTTPRedirection response: HTTPURLResponse,
+                        newRequest request: URLRequest, completionHandler: @escaping (URLRequest?) -> Void) {
+            completionHandler(request.url?.scheme == "https" ? request : nil)
+        }
+
+        func urlSession(_ session: URLSession, dataTask: URLSessionDataTask, didReceive response: URLResponse,
+                        completionHandler: @escaping (URLSession.ResponseDisposition) -> Void) {
+            guard (response as? HTTPURLResponse)?.statusCode == 206 else {
+                failure = URLError(.badServerResponse)
+                completionHandler(.cancel)
+                return
+            }
+            completionHandler(.allow)
+        }
+
+        func urlSession(_ session: URLSession, dataTask: URLSessionDataTask, didReceive data: Data) {
+            let count = Int64(min(Int64(data.count), end - position + 1))
+            guard count > 0 else { return }
+            do {
+                try file.write(data.prefix(Int(count)), at: position)
+            } catch {
+                failure = error
+                dataTask.cancel()
+                return
+            }
+            position += count
+            onBytes(count)
+        }
+
+        func urlSession(_ session: URLSession, task: URLSessionTask, didCompleteWithError error: Error?) {
+            if let failure {
+                finish?(.failure(failure))
+            } else if let error {
+                finish?(.failure(error))
+            } else if position <= end {
+                finish?(.failure(URLError(.networkConnectionLost)))
+            } else {
+                finish?(.success(()))
+            }
+            finish = nil
+        }
     }
 
     private final class Delegate: NSObject, URLSessionDataDelegate, @unchecked Sendable {
@@ -176,6 +381,11 @@ final class DownloadTask {
 
         init(file: StagingFile) {
             self.file = file
+        }
+
+        func urlSession(_ session: URLSession, task: URLSessionTask, willPerformHTTPRedirection response: HTTPURLResponse,
+                        newRequest request: URLRequest, completionHandler: @escaping (URLRequest?) -> Void) {
+            completionHandler(request.url?.scheme == "https" ? request : nil)
         }
 
         func urlSession(_ session: URLSession, dataTask: URLSessionDataTask, didReceive response: URLResponse,
@@ -227,6 +437,20 @@ final class DownloadTask {
             }
             onFinish = nil
         }
+    }
+}
+
+/// A value shared between threads.
+final class Locked<Value>: @unchecked Sendable {
+    private let lock = NSLock()
+    private var value: Value
+
+    init(_ value: Value) { self.value = value }
+
+    func withLock<T>(_ body: (inout Value) -> T) -> T {
+        lock.lock()
+        defer { lock.unlock() }
+        return body(&value)
     }
 }
 

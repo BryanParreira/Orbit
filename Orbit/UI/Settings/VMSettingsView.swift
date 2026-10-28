@@ -543,6 +543,10 @@ private struct AdvancedSection: View {
                 Text("Saves memory to disk and resumes instantly next time.")
             }
             .disabled(config.engine == .qemu)
+            Toggle(isOn: $config.requireAuthentication) {
+                Text("Require authentication to start")
+                Text("Asks for Touch ID or your Mac's password before this machine starts.")
+            }
             Toggle(isOn: $config.startWithOrbit) {
                 Text("Start when Orbit opens")
                 Text("For machines you always want running.")

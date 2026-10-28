@@ -71,6 +71,9 @@ final class VMInstance: Identifiable {
             isPreparingStart = true
             defer { isPreparingStart = false }
             Log.lifecycle.info("Starting \(self.config.name, privacy: .public) (\(self.config.engine.rawValue, privacy: .public), \(self.config.guestOS.rawValue, privacy: .public))")
+            if config.requireAuthentication {
+                try await DeviceAuthentication.authenticate(reason: "Start the virtual machine “\(config.name)”")
+            }
             try ResourceGuard.checkCanStart(self, library: VMLibrary.shared)
             try PackageValidator.checkFiles(of: bundle)
             if !options.contains(.disposable), await takeAutomaticSnapshotIfDue() {

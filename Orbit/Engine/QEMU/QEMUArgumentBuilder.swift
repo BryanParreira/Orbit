@@ -56,7 +56,9 @@ struct QEMUArgumentBuilder {
         #else
         let headless = false
         #endif
-        args += ["-display", headless ? "none" : "cocoa,zoom-to-fit=on,zoom-interpolation=on,show-cursor=on"]
+        // No show-cursor: the tablet puts the guest's own pointer under the Mac's, so forcing the
+        // Mac's pointer on as well drew two. QEMU hides the Mac's while it is over the guest.
+        args += ["-display", headless ? "none" : "cocoa,zoom-to-fit=on,zoom-interpolation=on"]
         switch (config.guestOS, isArm) {
         // Windows, FreeBSD and other non-Linux ARM systems draw their console on the firmware's
         // linear framebuffer: virtio-gpu has none, so their screen would freeze at the boot logo

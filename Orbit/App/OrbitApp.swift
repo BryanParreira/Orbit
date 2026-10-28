@@ -6,6 +6,7 @@ struct OrbitApp: App {
     @State private var library = VMLibrary.shared
     @State private var router = AppRouter.shared
     @AppStorage(PreferenceKey.showMenuBarExtra) private var showMenuBarExtra = true
+    @AppStorage(PreferenceKey.acceptedLegalVersion) private var acceptedLegalVersion = 0
 
     var body: some Scene {
         Window("Orbit", id: SceneID.library) {
@@ -14,6 +15,10 @@ struct OrbitApp: App {
                 .environment(router)
                 .tint(Theme.ink)
                 .frame(minWidth: 900, minHeight: 580)
+                .sheet(isPresented: Binding(get: { acceptedLegalVersion < LegalDocument.currentVersion && !Self.skipsLegalPrompt },
+                                            set: { _ in })) {
+                    LegalAcknowledgement { acceptedLegalVersion = LegalDocument.currentVersion }
+                }
         }
         .defaultSize(width: 1180, height: 760)
         .defaultWindowPlacement { _, context in
@@ -61,6 +66,17 @@ struct OrbitApp: App {
             MenuBarLabel(runningCount: library.runningCount)
         }
         .menuBarExtraStyle(.window)
+    }
+}
+
+extension OrbitApp {
+    /// Self-tests and unit tests run without anyone to click through it.
+    static var skipsLegalPrompt: Bool {
+        #if DEBUG
+        UserDefaults.standard.string(forKey: "OrbitSelfTest") != nil || ProcessInfo.processInfo.environment["XCTestConfigurationFilePath"] != nil
+        #else
+        false
+        #endif
     }
 }
 

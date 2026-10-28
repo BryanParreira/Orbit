@@ -270,3 +270,22 @@ struct AutomaticSnapshotTests {
         #expect(!config.startWithOrbit)
     }
 }
+
+@Suite struct LegalAndLockTests {
+    @Test func legalDocumentsShipInsideTheApp() {
+        for document in LegalDocument.allCases {
+            #expect(!document.text.isEmpty, "\(document.title) missing from the bundle")
+        }
+    }
+
+    @Test func authenticationIsOffUnlessAskedFor() throws {
+        let old = #"{"name":"Old","engine":"apple","guestOS":"linux","cpuCount":2,"memoryMiB":2048}"#
+        let config = try JSONDecoder().decode(VMConfiguration.self, from: Data(old.utf8))
+        #expect(!config.requireAuthentication)
+    }
+
+    @Test func cursorIsNotDrawnTwice() {
+        let source = try? String(contentsOfFile: #filePath.replacingOccurrences(of: "OrbitTests/SecurityTests.swift", with: "Orbit/Engine/QEMU/QEMUArgumentBuilder.swift"), encoding: .utf8)
+        #expect(source?.contains("show-cursor=on\"]") == false)
+    }
+}

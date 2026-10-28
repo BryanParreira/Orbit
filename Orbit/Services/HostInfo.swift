@@ -122,4 +122,6 @@ enum PreferenceKey {
     static let notifications = "notifications"
     static let betaUpdates = "betaUpdates"
     static let librarySort = "librarySort"
+    /// The version of the privacy policy and terms the user last agreed to.
+    static let acceptedLegalVersion = "acceptedLegalVersion"
 }

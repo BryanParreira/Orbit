@@ -53,6 +53,12 @@ final class DownloaderTests {
         }
 
         private func answer(_ request: String, on connection: NWConnection) {
+            // the downloader's one-byte probe for range support is not a download request
+            if request.lowercased().contains("range: bytes=0-0\r\n") && !missing {
+                let head = "HTTP/1.1 206 Partial Content\r\nContent-Range: bytes 0-0/\(body.count)\r\nContent-Length: 1\r\nConnection: close\r\n\r\n"
+                connection.send(content: Data(head.utf8) + body.prefix(1), completion: .contentProcessed { _ in connection.cancel() })
+                return
+            }
             let range = request.split(separator: "\r\n").first { $0.lowercased().hasPrefix("range:") }
                 .flatMap { $0.split(separator: "=").last }.flatMap { Int($0.dropLast()) }
             lock.lock(); requests.append(range.map { "bytes=\($0)-" } ?? "none"); let first = requests.count == 1; lock.unlock()
@@ -116,5 +122,66 @@ final class DownloaderTests {
         let task = DownloadTask(source: URL(string: "http://127.0.0.1:\(mirror.port)/gone.iso")!, destination: folder.appendingPathComponent("gone.iso"))
         await #expect(throws: (any Error).self) { try await task.run() }
         #expect(try FileManager.default.contentsOfDirectory(atPath: folder.path).isEmpty, "no partial file, no destination")
+    }
+}
+
+@Suite struct SegmentedDownloadTests {
+    @Test func segmentsCoverTheFileExactlyOnce() {
+        for total: Int64 in [1, 7, 128 << 20, (9 << 30) + 12345] {
+            let ranges = DownloadTask.segments(total: total, count: DownloadTask.segmentCount)
+            #expect(ranges.first?.lowerBound == 0)
+            #expect(ranges.last?.upperBound == total - 1)
+            for (a, b) in zip(ranges, ranges.dropFirst()) { #expect(b.lowerBound == a.upperBound + 1) }
+        }
+    }
+}
+
+/// A mirror that answers any `bytes=a-b` range, so the parallel path can be checked end to end.
+@Suite(.serialized)
+@MainActor
+final class ParallelDownloadTests {
+    private final class RangeMirror: @unchecked Sendable {
+        let body = Data((0..<(6 << 20)).map { UInt8(truncatingIfNeeded: $0 &* 131 &+ 3) })
+        let listener: NWListener
+        var port: UInt16 { listener.port?.rawValue ?? 0 }
+        private let lock = NSLock()
+        private var count = 0
+        var rangeRequests: Int { lock.lock(); defer { lock.unlock() }; return count }
+
+        init() throws {
+            listener = try NWListener(using: .tcp, on: .any)
+            listener.newConnectionHandler = { [unowned self] connection in
+                connection.start(queue: .global())
+                connection.receive(minimumIncompleteLength: 1, maximumLength: 16 * 1024) { data, _, _, _ in
+                    let request = String(decoding: data ?? Data(), as: UTF8.self)
+                    let match = request.firstMatch(of: /(?i)range: bytes=(\d+)-(\d+)/)
+                    let first = match.flatMap { Int($0.output.1) } ?? 0
+                    let last = min(body.count - 1, match.flatMap { Int($0.output.2) } ?? body.count - 1)
+                    lock.lock(); count += 1; lock.unlock()
+                    let head = "HTTP/1.1 206 Partial Content\r\nContent-Range: bytes \(first)-\(last)/\(body.count)\r\nContent-Length: \(last - first + 1)\r\nConnection: close\r\n\r\n"
+                    connection.send(content: Data(head.utf8) + body[first...last], completion: .contentProcessed { _ in connection.cancel() })
+                }
+            }
+            let ready = DispatchSemaphore(value: 0)
+            listener.stateUpdateHandler = { if case .ready = $0 { ready.signal() } }
+            listener.start(queue: .global())
+            _ = ready.wait(timeout: .now() + 5)
+        }
+
+        deinit { listener.cancel() }
+    }
+
+    @Test func fetchesSegmentsInParallelAndReassemblesThemInOrder() async throws {
+        let saved = DownloadTask.minimumSegmentedSize
+        DownloadTask.minimumSegmentedSize = 1 << 20
+        defer { DownloadTask.minimumSegmentedSize = saved }
+        let mirror = try RangeMirror()
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent("orbit-par-test-\(UUID().uuidString.prefix(8))")
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let task = DownloadTask(source: URL(string: "http://127.0.0.1:\(mirror.port)/big.iso")!, destination: folder.appendingPathComponent("big.iso"))
+        let file = try await task.run()
+        #expect(try Data(contentsOf: file) == mirror.body)
+        #expect(mirror.rangeRequests >= DownloadTask.segmentCount, "one probe plus one request per segment")
+        #expect(task.fraction == 1)
     }
 }

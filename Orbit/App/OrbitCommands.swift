@@ -23,6 +23,8 @@ struct OrbitCommands: Commands {
             Link("Troubleshooting", destination: HelpLinks.section("troubleshooting"))
             Divider()
             Link("Privacy and Security", destination: HelpLinks.security)
+            Link("Privacy Policy", destination: HelpLinks.privacy)
+            Link("Terms of Use", destination: HelpLinks.terms)
             Link("Release Notes", destination: HelpLinks.releases)
             Button("Export Diagnostics…") { Diagnostics.export(library: .shared) }
             Link("Report a Problem…", destination: HelpLinks.issues)
@@ -103,6 +105,8 @@ enum HelpLinks {
     private static let repo = "https://github.com/BryanParreira/Orbit"
     static let guide = URL(string: "\(repo)/blob/main/docs/GUIDE.md")!
     static let security = URL(string: "\(repo)/blob/main/SECURITY.md")!
+    static let privacy = URL(string: "\(repo)/blob/main/Legal/PRIVACY.md")!
+    static let terms = URL(string: "\(repo)/blob/main/Legal/TERMS.md")!
     static let releases = URL(string: "\(repo)/releases")!
     static let issues = URL(string: "\(repo)/issues/new")!
 
