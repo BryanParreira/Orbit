@@ -551,6 +551,15 @@ private struct AdvancedSection: View {
                 Text("Start when Orbit opens")
                 Text("For machines you always want running.")
             }
+            if config.guestOS != .windows {
+                TextField("Terminal account", text: Binding(get: { config.sshUser ?? "" }, set: { config.sshUser = $0.isEmpty ? nil : $0 }),
+                          prompt: Text(NSUserName()))
+                Text("The account \"Open in Terminal\" signs in with over ssh. The guest needs an ssh server running.")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                TextField("ssh key file", text: Binding(get: { config.sshKeyPath ?? "" }, set: { config.sshKeyPath = $0.isEmpty ? nil : $0 }),
+                          prompt: Text("~/.ssh/id_ed25519 (optional)"))
+            }
             Picker(selection: $config.automaticSnapshots) {
                 ForEach(AutomaticSnapshots.allCases) { Text($0.displayName).tag($0) }
             } label: {

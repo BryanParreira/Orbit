@@ -18,6 +18,8 @@ final class VMInstance: Identifiable {
 
     private(set) var state: VMState = .stopped
     private(set) var startedAt: Date?
+    /// Set when the user (not the guest) is stopping the machine.
+    private var stoppedByUser = false
     private(set) var isDisposableRun = false
     private(set) var hasSavedState = false
     private(set) var snapshots: [VMSnapshot] = []
@@ -69,6 +71,7 @@ final class VMInstance: Identifiable {
             // a second click while an automatic snapshot is taken must not start twice
             guard state == .stopped, !isPreparingStart else { return }
             isPreparingStart = true
+            stoppedByUser = false
             defer { isPreparingStart = false }
             Log.lifecycle.info("Starting \(self.config.name, privacy: .public) (\(self.config.engine.rawValue, privacy: .public), \(self.config.guestOS.rawValue, privacy: .public))")
             if config.requireAuthentication {
@@ -93,10 +96,12 @@ final class VMInstance: Identifiable {
     }
 
     func requestStop() async {
+        stoppedByUser = true
         await perform { try await backend?.requestStop() }
     }
 
     func forceStop() async {
+        stoppedByUser = true
         await perform {
             await captureScreenshot()
             try await backend?.forceStop()
@@ -126,6 +131,7 @@ final class VMInstance: Identifiable {
     }
 
     func suspend() async {
+        stoppedByUser = true
         await perform {
             await captureScreenshot()
             try await backend?.suspend()
@@ -207,6 +213,16 @@ final class VMInstance: Identifiable {
 
     // MARK: - Media
 
+    /// A hands-off install ends with the guest powering itself off. Take out the installer and
+    /// answer disc then, and start the new system. A machine the user stopped is left alone.
+    private func finishUnattendedInstallIfDone() {
+        guard config.setupDisc != nil, !stoppedByUser, let startedAt, Date().timeIntervalSince(startedAt) > 90 else { return }
+        ejectInstaller()
+        saveNow()
+        Notifier.post(title: "“\(config.name)” is installed", body: "Starting it now.", identifier: "setup-done-\(id)")
+        Task { @MainActor in await start() }
+    }
+
     func ejectInstaller() {
         removeInstallers()
         config.bootFromInstaller = false
@@ -214,11 +230,11 @@ final class VMInstance: Identifiable {
 
     /// Use `url` as the installer. A Windows drivers disc stays attached alongside it.
     func attachInstaller(_ url: URL) {
-        let drivers = config.driversDisc
+        let extras = config.disks.filter { $0.isDriversDisc || $0.isSetupDisc }
         removeInstallers(keeping: url, keepDrivers: true)
         config.disks.removeAll { $0.isRemovable }
         config.disks.append(DiskConfiguration(path: url.path, sizeGiB: 0, isReadOnly: true, interface: .usb, isRemovable: true))
-        if let drivers { config.disks.append(drivers) }
+        config.disks.append(contentsOf: extras)
         config.bootFromInstaller = true
     }
 
@@ -228,11 +244,17 @@ final class VMInstance: Identifiable {
         config.disks.append(DiskConfiguration(path: url.path, sizeGiB: 0, isReadOnly: true, interface: .usb, isRemovable: true))
     }
 
+    /// Attach the answer disc that lets a Linux installer run without questions.
+    func attachSetupDisc(_ url: URL) {
+        config.disks.removeAll { $0.isSetupDisc }
+        config.disks.append(DiskConfiguration(path: url.path, sizeGiB: 0, isReadOnly: true, interface: .usb, isRemovable: true))
+    }
+
     /// Detach installer media. Media Orbit put in the package (a downloaded installer, the
     /// drivers disc) has no other use, so its file goes too and the space comes back.
     private func removeInstallers(keeping kept: URL? = nil, keepDrivers: Bool = false) {
         let package = bundle.url.resolvingSymlinksInPath().standardizedFileURL.path
-        for disk in config.disks where disk.isRemovable && disk.path != kept?.path && !(keepDrivers && disk.isDriversDisc) {
+        for disk in config.disks where disk.isRemovable && disk.path != kept?.path && !(keepDrivers && (disk.isDriversDisc || disk.isSetupDisc)) {
             // only a file Orbit itself put directly in the package, never one elsewhere
             let url = URL(fileURLWithPath: disk.path).resolvingSymlinksInPath().standardizedFileURL
             guard url.deletingLastPathComponent().path == package else { continue }
@@ -541,6 +563,7 @@ final class VMInstance: Identifiable {
                 self.pollGuestAddress()
             }
             if state == .stopped {
+                self.finishUnattendedInstallIfDone()
                 self.portForwarder?.stop()
                 self.portForwarder = nil
                 self.startedAt = nil

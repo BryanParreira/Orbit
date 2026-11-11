@@ -6,6 +6,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         MainActor.assumeIsolated {
             AppUpdater.shared.start()
             startMachinesThatStartWithOrbit()
+            MachineIndex.shared.start(library: .shared)
         }
     }
 
@@ -36,6 +37,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     func application(_ application: NSApplication, open urls: [URL]) {
         Task { @MainActor in
             for url in urls {
+                if url.scheme == OrbitURL.scheme {
+                    await OrbitURL.handle(url, library: .shared)
+                    continue
+                }
                 await LibraryDropHandler.handle(url, library: .shared)
             }
         }

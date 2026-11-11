@@ -201,6 +201,46 @@ private struct ConfigureStep: View {
     /// Where the machine will be kept: the folder the user chose, or the library.
     private var location: URL { draft.location ?? library.rootURL }
 
+
+    /// Hands-off install for the Linux systems whose installer reads an answer disc.
+    @ViewBuilder
+    private var automaticSetupSection: some View {
+        if UnattendedSetup.kind(forTemplate: draft.template.id) != nil, draft.installer != .none, draft.existingDisk == nil {
+            Section("Automatic setup") {
+                Toggle(isOn: Binding(get: { draft.unattended != nil }, set: { on in
+                    if on {
+                        let user = NSUserName().lowercased()
+                        let key = SSHAccess.localPublicKey()
+                        draft.unattended = UnattendedSetup(username: UnattendedSetup.isValidUsername(user) ? user : "orbit", password: "",
+                                                           hostname: draft.name, publicKey: key?.key)
+                        draft.sshKeyPath = key?.path
+                    } else {
+                        draft.unattended = nil
+                        draft.sshKeyPath = nil
+                    }
+                })) {
+                    Text("Install without questions")
+                    Text("Orbit answers the installer for you. When it finishes, the machine restarts and you can open it in Terminal.")
+                }
+                if draft.unattended != nil {
+                    TextField("Username", text: Binding(get: { draft.unattended?.username ?? "" }, set: { draft.unattended?.username = $0.lowercased() }))
+                    SecureField("Password", text: Binding(get: { draft.unattended?.password ?? "" }, set: { draft.unattended?.password = $0 }))
+                    if let key = draft.unattended?.publicKey {
+                        Toggle(isOn: Binding(get: { draft.unattended?.publicKey != nil }, set: { _ in draft.unattended?.publicKey = nil; draft.sshKeyPath = nil })) {
+                            Text("Allow ssh with your key")
+                            Text(String(key.split(separator: " ").last ?? "your public key"))
+                        }
+                    }
+                    if let setup = draft.unattended, !setup.isValid {
+                        Text("Use a lowercase username (letters, digits, - and _) and a password.")
+                            .font(.caption)
+                            .foregroundStyle(.orange)
+                    }
+                }
+            }
+        }
+    }
+
     private var locationSection: some View {
         Section {
             LabeledContent {
@@ -318,6 +358,8 @@ private struct ConfigureStep: View {
                         .foregroundStyle(.secondary)
                 }
             }
+
+            automaticSetupSection
 
             locationSection
 
@@ -533,6 +575,7 @@ extension VMDraft {
         // nothing to install Windows from yet
         if case .microsoft = template.source, installer == .none { return false }
         if engine == .qemu && !HostInfo.isQEMUInstalled { return false }
+        if let unattended, !unattended.isValid { return false }
         if let format = existingDiskFormat, format.needsQEMUImg(for: engine), HostInfo.qemuImg().map({ FileManager.default.isExecutableFile(atPath: $0.path) }) != true {
             return false
         }

@@ -39,6 +39,7 @@ enum SelfTest {
             case "qemu": await runQEMU(file, library: library)
             case "demo": await runDemo(file, library: library, openWindow: openWindow)
             case "boot": await runBootTests(library: library, openWindow: openWindow)
+            case "unattended": await runUnattended(library: library, openWindow: openWindow)
             default: await run(library: library, openWindow: openWindow)
             }
         }
@@ -352,6 +353,103 @@ enum SelfTest {
             log("FAIL \(error.localizedDescription)")
         }
         log("DONE")
+    }
+
+    /// Debug only: type into the guest when /tmp/orbit-type-yes exists (made by hand once the
+    /// installer's prompt is on screen; typing blind would land in GRUB's editor).
+    private static func typeYesIfAsked(_ vm: VMInstance) {
+        let flag = "/tmp/orbit-type-yes"
+        guard FileManager.default.fileExists(atPath: flag), let view = vm.appleBackend?.displayView, let window = view.window else { return }
+        try? FileManager.default.removeItem(atPath: flag)
+        window.makeFirstResponder(view)
+        let keys: [(String, UInt16)] = [("y", 16), ("e", 14), ("s", 1), ("\r", 36)]
+        for (string, code) in keys {
+            for kind in [NSEvent.EventType.keyDown, .keyUp] {
+                guard let event = NSEvent.keyEvent(with: kind, location: .zero, modifierFlags: [], timestamp: ProcessInfo.processInfo.systemUptime,
+                                                   windowNumber: window.windowNumber, context: nil, characters: string,
+                                                   charactersIgnoringModifiers: string, isARepeat: false, keyCode: code) else { continue }
+                kind == .keyDown ? view.keyDown(with: event) : view.keyUp(with: event)
+            }
+        }
+        log("typed yes into the guest")
+    }
+
+    /// Hands-off install end to end: create with answers → installer runs by itself → guest powers
+    /// off → Orbit ejects the discs and restarts it → ssh in with the generated key.
+    /// Needs `-OrbitSelfTestTemplate <id>` and `-OrbitSelfTestKey <private key path>` (its .pub is used).
+    private static func runUnattended(library: VMLibrary, openWindow: OpenWindowAction) async {
+        let defaults = UserDefaults.standard
+        guard let templateID = defaults.string(forKey: "OrbitSelfTestTemplate"), let template = OSTemplate.template(id: templateID),
+              let keyPath = defaults.string(forKey: "OrbitSelfTestKey"),
+              let publicKey = try? String(contentsOfFile: keyPath + ".pub", encoding: .utf8).trimmingCharacters(in: .whitespacesAndNewlines) else {
+            log("FAIL need -OrbitSelfTestTemplate and -OrbitSelfTestKey"); return
+        }
+        var draft = VMDraft(template: template, name: "SelfTest Unattended \(templateID)")
+        draft.memoryMiB = 2048
+        draft.cpuCount = 2
+        draft.diskGiB = 16
+        draft.unattended = UnattendedSetup(username: "orbit", password: "orbit-selftest", hostname: draft.name, publicKey: publicKey)
+        draft.sshKeyPath = keyPath
+        log("creating \(templateID), valid=\(draft.isValid)")
+        let vm: VMInstance
+        do { vm = try await VMCreator.create(draft, in: library) } catch { log("FAIL create: \(error.localizedDescription)"); return }
+        AppRouter.shared.selection = vm.id
+        log("bundle \(vm.bundle.url.path)")
+
+        var last = ""
+        let started = await waitFor("installer running", timeout: 1800) {
+            if let s = vm.installStatus, s != last { last = s; log("status: \(s)") }
+            return vm.state == .running || vm.lastError != nil
+        }
+        if let error = vm.lastError { log("FAIL start: \(error)"); return }
+        guard started else { return }
+        openWindow(id: SceneID.display, value: vm.id)
+        log("installer running; setupDisc=\(vm.config.setupDisc?.path ?? "none") installer=\(vm.config.installerMedia?.path ?? "none")")
+
+        // the guest installs, then powers off by itself; snapshot its console every minute
+        // (Screenshot.png in the machine's package) and note whether it has an address
+        let watcher = Task { @MainActor in
+            while !Task.isCancelled {
+                for _ in 0..<12 {
+                    try? await Task.sleep(for: .seconds(5))
+                    typeYesIfAsked(vm)
+                }
+                await vm.captureScreenshot()
+                let lease = GuestNetwork.ipAddress(forMAC: vm.config.network.macAddress)
+                log("console captured; lease=\(lease ?? "none") disk=\(vm.diskUsageBytes)")
+            }
+        }
+        defer { watcher.cancel() }
+        let powered = await waitFor("guest power-off", timeout: 1800) { vm.state == .stopped }
+        guard powered else { return }
+        log("guest powered off; setupDisc now=\(vm.config.setupDisc?.path ?? "none") installer=\(vm.config.installerMedia?.path ?? "none") bootFromInstaller=\(vm.config.bootFromInstaller)")
+        guard await waitFor("restart after install", timeout: 60, { vm.state == .running }) else { return }
+        log("PASS restarted into the installed system")
+
+        guard await waitFor("guest address", timeout: 300, { vm.guestIPAddress != nil }), let ip = vm.guestIPAddress else { return }
+        log("guest address \(ip)")
+        let knownHosts = FileManager.default.temporaryDirectory.appendingPathComponent("orbit-selftest-known-hosts")
+        var args = SSHAccess.arguments(user: "orbit", target: .init(host: ip, port: 22), keyPath: keyPath, knownHosts: knownHosts, alias: vm.config.id.uuidString)
+        args.insert(contentsOf: ["-o", "BatchMode=yes", "-o", "ConnectTimeout=5"], at: 1)
+        args += ["echo ORBIT_SSH_OK; id -un; hostname"]
+        for attempt in 1...60 {
+            let result = await Task.detached { () -> (Int32, String) in
+                let p = Process()
+                p.executableURL = URL(fileURLWithPath: "/usr/bin/ssh")
+                p.arguments = Array(args.dropFirst())
+                let pipe = Pipe()
+                p.standardOutput = pipe
+                p.standardError = pipe
+                try? p.run()
+                p.waitUntilExit()
+                return (p.terminationStatus, String(decoding: pipe.fileHandleForReading.readDataToEndOfFile(), as: UTF8.self))
+            }.value
+            if result.0 == 0 { log("PASS ssh: \(result.1.replacingOccurrences(of: "\n", with: " | "))"); break }
+            if attempt % 10 == 0 { log("ssh attempt \(attempt): \(result.1.trimmingCharacters(in: .whitespacesAndNewlines).suffix(120))") }
+            if attempt == 60 { log("FAIL ssh never connected") }
+            try? await Task.sleep(for: .seconds(5))
+        }
+        log("done")
     }
 
     private static func run(library: VMLibrary, openWindow: OpenWindowAction) async {

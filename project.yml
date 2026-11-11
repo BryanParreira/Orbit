@@ -45,6 +45,9 @@ targets:
         buildPhase: resources
       - path: NOTICE
         buildPhase: resources
+      # the `orbit` command-line tool, installed from Settings → General
+      - path: Scripts/orbit
+        buildPhase: resources
       - path: ThirdParty/UTM-LICENSE.txt
         buildPhase: resources
     dependencies:
@@ -66,6 +69,9 @@ targets:
         SUEnableAutomaticChecks: true
         SUScheduledCheckInterval: 86400
         SUVerifyUpdateBeforeExtraction: true
+        CFBundleURLTypes:
+          - CFBundleURLName: com.orbitvm.url
+            CFBundleURLSchemes: [orbit]
         CFBundleDocumentTypes:
           - CFBundleTypeName: Orbit Virtual Machine
             CFBundleTypeRole: Editor

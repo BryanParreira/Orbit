@@ -186,6 +186,33 @@ Bluetooth devices connected to your Mac already work in every machine: keyboards
 
 A guest can't use your Mac's built-in Bluetooth radio directly; no virtual machine app on Apple Silicon can. For Bluetooth inside the guest itself (pairing devices from Linux, for example), a USB Bluetooth adapter given to the machine will work once USB devices are available.
 
+### Open in Terminal (ssh)
+
+When a machine is running, the **Terminal** button on its page (or **Open in Terminal** in its menu) opens Terminal and connects to it with ssh. Orbit finds the address, keeps a separate list of host keys for each machine, and uses the account and key set in the machine's settings (**⌘I**) → Advanced → **Terminal account**. The guest needs an ssh server. Machines set up with **Automatic setup** have one. For Windows machines and QEMU guests, add a port forward from a Mac port to the guest's port 22 first.
+
+### Automatic setup (Ubuntu Server, Fedora Server, Rocky, AlmaLinux, CentOS Stream)
+
+In the New Machine window, turn on **Install without questions**, choose a username and password, and optionally allow ssh with your key. Orbit gives the installer an answer disc, so it doesn't ask anything. When the installer powers the machine off, Orbit removes the installer and starts the new system, and you can open it in Terminal. Ubuntu Server may still show one "Continue with autoinstall?" prompt: type `yes`. Your password is turned into a hash on the answer disc and is never kept by Orbit.
+
+### The `orbit` command
+
+Settings → General → **Command-line tool** → **Copy Install Command**, then paste it into Terminal (it asks for your password, once, because it writes to `/usr/local/bin`; Orbit itself never does). After that:
+
+```sh
+orbit ls                  # machines, state and address
+orbit start dev           # start or resume
+orbit ssh dev             # open an ssh session
+orbit ssh dev uname -a    # run one command
+orbit ip dev              # print the address
+orbit suspend dev
+```
+
+Machine names are not case-sensitive, and the start of a name is enough when it is unique. `orbit ls`, `ip` and `ssh` read a list Orbit keeps while it is open, so open Orbit first.
+
+### Links
+
+`orbit://start/Name`, `orbit://show/Name`, `orbit://suspend/Name` and `orbit://ssh/Name` work from Terminal (`open orbit://ssh/Dev`), Shortcuts, Raycast and notes. The name can also be the machine's id. Links can't shut down or delete machines.
+
 ### Reaching services inside a machine
 
 Machines on **Shared (NAT)** networking can reach the internet, your Mac and each other. To reach a server running inside a machine from your Mac or other devices on your network, add a **port forward** in the machine's settings → Network: traffic to that port on your Mac goes to the port inside the guest. For example, forward 2222 to 22 and connect with `ssh -p 2222 user@your-mac`. Forwards work for every system and start with the machine. The first time, macOS may ask whether Orbit can accept incoming connections; allow it for devices on your network to connect.

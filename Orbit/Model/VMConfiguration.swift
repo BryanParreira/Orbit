@@ -131,6 +131,7 @@ struct DiskConfiguration: Codable, Identifiable, Hashable {
     var isExternal: Bool { path.hasPrefix("/") }
     /// The drivers disc Orbit builds for Windows guests (see `WindowsDrivers`).
     var isDriversDisc: Bool { (path as NSString).lastPathComponent == WindowsDrivers.discName }
+    var isSetupDisc: Bool { (path as NSString).lastPathComponent == UnattendedSetup.discName }
 }
 
 enum NetworkMode: String, Codable, CaseIterable, Identifiable {
@@ -312,6 +313,10 @@ struct VMConfiguration: Codable, Identifiable, Hashable {
     /// Ask for Touch ID or the Mac's password before the machine starts.
     var requireAuthentication = false
     var automaticSnapshots: AutomaticSnapshots = .off
+    /// Account used by "Open in Terminal" (ssh). Set automatically when Orbit sets the machine up.
+    var sshUser: String?
+    /// Private key passed to ssh with -i; nil lets ssh choose from the user's usual keys.
+    var sshKeyPath: String?
     var qemu = QEMUOptions()
     /// Free-form labels for finding machines in a big library.
     var tags: [String] = []
@@ -326,7 +331,9 @@ struct VMConfiguration: Codable, Identifiable, Hashable {
     var lastRunAt: Date?
 
     var primaryDisk: DiskConfiguration? { disks.first { !$0.isRemovable } }
-    var installerMedia: DiskConfiguration? { disks.first { $0.isRemovable && !$0.isDriversDisc } }
+    var installerMedia: DiskConfiguration? { disks.first { $0.isRemovable && !$0.isDriversDisc && !$0.isSetupDisc } }
+    /// The answer disc Orbit builds for hands-off Linux installs (see `UnattendedSetup`).
+    var setupDisc: DiskConfiguration? { disks.first { $0.isSetupDisc } }
     /// The VirtIO drivers disc Orbit adds next to a Windows installer.
     var driversDisc: DiskConfiguration? { disks.first { $0.isRemovable && $0.isDriversDisc } }
 
@@ -372,6 +379,8 @@ extension VMConfiguration {
         startWithOrbit = try c.decodeIfPresent(Bool.self, forKey: .startWithOrbit) ?? defaults.startWithOrbit
         requireAuthentication = try c.decodeIfPresent(Bool.self, forKey: .requireAuthentication) ?? false
         automaticSnapshots = (try? c.decodeIfPresent(AutomaticSnapshots.self, forKey: .automaticSnapshots)) ?? defaults.automaticSnapshots
+        sshUser = try c.decodeIfPresent(String.self, forKey: .sshUser)
+        sshKeyPath = try c.decodeIfPresent(String.self, forKey: .sshKeyPath)
         qemu = try c.decodeIfPresent(QEMUOptions.self, forKey: .qemu) ?? defaults.qemu
         tags = try c.decodeIfPresent([String].self, forKey: .tags) ?? []
         isTemplate = try c.decodeIfPresent(Bool.self, forKey: .isTemplate) ?? false

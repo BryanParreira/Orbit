@@ -45,6 +45,17 @@ private struct GeneralPreferences: View {
                 Toggle("Show Orbit in the menu bar", isOn: $showMenuBarExtra)
                 Toggle("Send system shortcuts (⌘Tab, ⌘Space) to guests", isOn: $captureSystemKeys)
                 Toggle("Notify me when downloads and installs finish", isOn: $notifications)
+                if let tool = Bundle.main.url(forResource: "orbit", withExtension: nil) {
+                    LabeledContent {
+                        Button("Copy Install Command") {
+                            NSPasteboard.general.clearContents()
+                            NSPasteboard.general.setString("sudo ln -sf \(SSHAccess.shellQuote(tool.path)) /usr/local/bin/orbit", forType: .string)
+                        }
+                    } label: {
+                        Text("Command-line tool")
+                        Text("Paste the copied command into Terminal to get the orbit command (orbit ls, orbit ssh …). Orbit itself never asks for your password.")
+                    }
+                }
             }
         }
         .formStyle(.grouped)

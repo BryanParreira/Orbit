@@ -8,15 +8,51 @@ enum GuestNetwork {
     /// QEMU's built-in user-mode network always hands the guest this address.
     static let qemuUserModeAddress = "10.0.2.15"
 
-    /// The newest lease for `macAddress`, or nil while the guest hasn't asked for one yet.
-    static func ipAddress(forMAC macAddress: String, leases: String? = nil) -> String? {
-        guard let text = leases ?? (try? String(contentsOfFile: leasesPath, encoding: .utf8)) else { return nil }
+    /// The guest's address. The live ARP table is asked first: it shows who really holds an
+    /// address now. Many guests (Ubuntu, Fedora and others using systemd-networkd) identify
+    /// themselves to DHCP with a DUID instead of their MAC address, so their lease isn't listed
+    /// under the MAC, and an installer's older lease would be picked instead. The lease table is
+    /// the fallback, for a guest the Mac hasn't talked to recently.
+    static func ipAddress(forMAC macAddress: String, leases: String? = nil, arp: String? = nil) -> String? {
         let wanted = normalize(macAddress)
+        // given a lease table without an ARP table, stay deterministic: no live lookup
+        let live = arp ?? (leases == nil ? arpTable() : "")
+        if let ip = address(inARPTable: live, forMAC: wanted, leases: leases) { return ip }
+        guard let text = leases ?? (try? String(contentsOfFile: leasesPath, encoding: .utf8)) else { return nil }
         var best: (ip: String, expiry: UInt64)?
         for entry in parse(text) where entry.mac == wanted {
             if best == nil || entry.expiry >= best!.expiry { best = (entry.ip, entry.expiry) }
         }
         return best?.ip
+    }
+
+    /// Output of `arp -an`, or empty when it can't run.
+    static func arpTable() -> String {
+        let process = Process()
+        process.executableURL = URL(fileURLWithPath: "/usr/sbin/arp")
+        process.arguments = ["-an"]
+        let pipe = Pipe()
+        process.standardOutput = pipe
+        process.standardError = FileHandle.nullDevice
+        guard (try? process.run()) != nil else { return "" }
+        let data = pipe.fileHandleForReading.readDataToEndOfFile()
+        process.waitUntilExit()
+        return String(decoding: data, as: UTF8.self)
+    }
+
+    /// Lines look like `? (192.168.64.33) at 6a:f2:b9:58:d8:6d on bridge100 ifscope [bridge]`.
+    /// Half-resolved entries say "(incomplete)" and are skipped.
+    static func address(inARPTable table: String, forMAC wanted: String, leases: String? = nil) -> String? {
+        var found: [String] = []
+        for line in table.split(whereSeparator: \.isNewline) {
+            guard let open = line.firstIndex(of: "("), let close = line.firstIndex(of: ")"), open < close,
+                  let at = line.range(of: ") at ") else { continue }
+            let rest = line[at.upperBound...]
+            let mac = rest.prefix { $0 != " " }
+            guard mac.contains(":"), normalize(String(mac)) == wanted else { continue }
+            found.append(String(line[line.index(after: open)..<close]))
+        }
+        return found.last
     }
 
     struct Lease: Equatable {

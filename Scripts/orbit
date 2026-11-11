@@ -1,0 +1,80 @@
+#!/bin/zsh
+# orbit: control Orbit virtual machines from Terminal.
+# Reads the machine list Orbit keeps up to date while it runs.
+
+index="${ORBIT_INDEX:-$HOME/Library/Application Support/Orbit/machines.tsv}"
+support="${ORBIT_SUPPORT:-$HOME/Library/Application Support/Orbit}"
+
+usage() {
+  cat <<'USAGE'
+Usage: orbit <command> [machine] [args]
+
+  ls                  list machines and their state
+  ip <machine>        print a running machine's IP address
+  ssh <machine> [cmd] open an ssh session (or run one command)
+  start <machine>     start or resume a machine
+  suspend <machine>   save a running machine's state and stop it
+  show <machine>      show a machine in Orbit
+  help                this text
+
+<machine> is a name (any case), a unique start of a name, or an id.
+USAGE
+}
+
+die() { print -u2 "orbit: $*"; exit 1; }
+
+orbit_running() { [[ -n "$ORBIT_ASSUME_RUNNING" ]] || pgrep -qx Orbit; }
+
+# fills: id name state ip user key host port
+find_machine() {
+  [[ -r "$index" ]] || die "no machine list yet. Open Orbit once, then try again."
+  local query="$1" line matches
+  [[ -n "$query" ]] || die "which machine? Try: orbit ls"
+  matches=("${(@f)$(awk -F'\t' -v q="${(L)query}" 'tolower($1)==q || tolower($2)==q {print}' "$index")}")
+  if (( ${#matches[@]} == 0 )) || [[ -z "${matches[1]}" ]]; then
+    matches=("${(@f)$(awk -F'\t' -v q="${(L)query}" 'index(tolower($2), q)==1 {print}' "$index")}")
+  fi
+  if (( ${#matches[@]} == 0 )) || [[ -z "${matches[1]}" ]]; then die "no machine called \"$query\". Try: orbit ls"; fi
+  if (( ${#matches[@]} > 1 )); then
+    print -u2 "orbit: \"$query\" matches more than one machine:"
+    print -r -- "${(F)${(@)matches}}" | awk -F'\t' '{print "  " $2}' >&2
+    exit 1
+  fi
+  line="${matches[1]}"
+  local f=("${(@s:	:)line}")
+  id="${f[1]}" name="${f[2]}" state="${f[3]}" ip="${f[4]}" user="${f[5]}" key="${f[6]}" host="${f[7]}" port="${f[8]}"
+  if ! orbit_running; then state="stopped"; ip=""; host=""; fi
+}
+
+cmd="${1:-help}"
+(( $# > 0 )) && shift
+
+case "$cmd" in
+  ls|list)
+    [[ -r "$index" ]] || die "no machine list yet. Open Orbit once, then try again."
+    running=1; orbit_running || running=0
+    { print -r -- $'NAME\tSTATE\tIP'
+      awk -F'\t' -v up="$running" '{ s = up ? $3 : "stopped"; ip = up ? $4 : ""; print $2 "\t" s "\t" (ip == "" ? "-" : ip) }' "$index"
+    } | column -t -s $'\t'
+    ;;
+  ip)
+    find_machine "$1"
+    [[ -n "$ip" ]] || die "\"$name\" has no address (it is $state)."
+    print -r -- "$ip"
+    ;;
+  ssh)
+    find_machine "$1"; shift
+    [[ "$state" == running ]] || die "\"$name\" is $state. Start it first: orbit start \"$name\""
+    [[ -n "$host" ]] || die "\"$name\" has no address yet. Give it a few seconds after it boots."
+    mkdir -p "$support/SSH"
+    args=(-o StrictHostKeyChecking=accept-new -o "UserKnownHostsFile=$support/SSH/$id.known_hosts" -o "HostKeyAlias=$id" -p "$port")
+    [[ -n "$key" ]] && args+=(-i "${key/#\~/$HOME}")
+    exec ssh "${args[@]}" "${user:-$USER}@$host" "$@"
+    ;;
+  start|suspend|show)
+    find_machine "$1"
+    if [[ "$cmd" == show ]]; then open "orbit://show/$id"; else open -g "orbit://$cmd/$id"; fi
+    ;;
+  help|-h|--help) usage ;;
+  *) print -u2 "orbit: unknown command \"$cmd\""; usage >&2; exit 2 ;;
+esac

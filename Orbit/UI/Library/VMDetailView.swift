@@ -124,6 +124,13 @@ private struct ActionBar: View {
                         }
                         .buttonStyle(.glassProminent)
                     }
+                    if vm.config.guestOS != .windows {
+                        Button { VMActions.openTerminal(vm) } label: {
+                            Image(systemName: "terminal").frame(width: 18, height: 18)
+                        }
+                        .help("Open in Terminal (ssh)")
+                        .accessibilityLabel("Open in Terminal")
+                    }
                     iconButton("Pause", "pause.fill") { await vm.pause() }
                     if vm.canSuspend && !vm.isDisposableRun {
                         iconButton("Suspend", "moon.fill") { await vm.suspend() }

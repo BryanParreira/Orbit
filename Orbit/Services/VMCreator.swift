@@ -29,6 +29,10 @@ struct VMDraft {
     /// Boot an existing disk image instead of creating a blank one.
     var existingDisk: URL?
     var existingDiskFormat: DiskFormat?
+    /// Answers for a hands-off Linux install, when the template's installer supports it.
+    var unattended: UnattendedSetup?
+    /// Private key that matches `unattended.publicKey`, so "Open in Terminal" can use it.
+    var sshKeyPath: String?
     /// Folder to keep the machine in, when not the library (another drive, for example).
     var location: URL?
 
@@ -61,6 +65,10 @@ enum VMCreator {
         config.clipboardSharing = draft.clipboardSharing && draft.guestOS == .linux && draft.engine == .apple
         if let folder = draft.sharedFolder {
             config.sharedFolders = [SharedFolder(path: folder.path)]
+        }
+        if let setup = draft.unattended, setup.isValid, UnattendedSetup.kind(forTemplate: draft.template.id) != nil {
+            config.sshUser = setup.username
+            config.sshKeyPath = setup.publicKey == nil ? nil : draft.sshKeyPath
         }
         if draft.guestOS == .windows {
             // a TPM 2.0 when swtpm happens to be installed; otherwise setup is told not to require one
@@ -167,6 +175,14 @@ enum VMCreator {
                     vm.installProgress = nil
                     try await verifyMicrosoftImage(iso, against: windows.hashes, for: vm)
                     vm.attachInstaller(iso)
+                    vm.saveNow()
+                }
+                if var setup = draft.unattended, setup.isValid, let kind = UnattendedSetup.kind(forTemplate: draft.template.id),
+                   vm.config.installerMedia != nil {
+                    setup.hostname = vm.config.name
+                    vm.installStatus = "Preparing automatic setup…"
+                    let disc = try await UnattendedSetup.buildDisc(files: setup.files(for: kind, instanceID: vm.config.id), kind: kind, in: vm.bundle.url)
+                    vm.attachSetupDisc(disc)
                     vm.saveNow()
                 }
                 if draft.guestOS == .windows, draft.architecture == .arm64, draft.engine == .qemu, vm.config.installerMedia != nil {

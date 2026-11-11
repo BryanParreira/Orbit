@@ -114,6 +114,17 @@ enum VMActions {
     }
 }
 
+extension VMActions {
+    /// ssh into the machine from Terminal; says what's wrong when it can't.
+    static func openTerminal(_ vm: VMInstance) {
+        do {
+            try SSHAccess.openTerminal(for: vm)
+        } catch {
+            vm.lastError = error.localizedDescription
+        }
+    }
+}
+
 struct VMActionsMenu: View {
     let vm: VMInstance
     @Environment(VMLibrary.self) private var library
@@ -146,6 +157,9 @@ struct VMActionsMenu: View {
             case .running:
                 if vm.hasEmbeddedDisplay {
                     Button("Show Display", systemImage: "display") { openWindow(id: SceneID.display, value: vm.id) }
+                }
+                if vm.config.guestOS != .windows {
+                    Button("Open in Terminal", systemImage: "terminal") { VMActions.openTerminal(vm) }
                 }
                 Button("Pause", systemImage: "pause.fill") { Task { await vm.pause() } }
                 if vm.canSuspend {
