@@ -26,6 +26,17 @@ DRAFT=0
 BETA=0
 PLAIN_DMG="${ORBIT_PLAIN_DMG:-0}"
 NOTARY_PROFILE="${ORBIT_NOTARY_PROFILE:-orbit-notary}"
+
+# Notarize with the App Store Connect API key in ~/.appstoreconnect when it is installed; otherwise use the keychain profile.
+notarytool() {
+    local key; key="$(ls "$HOME"/.appstoreconnect/private_keys/AuthKey_*.p8 2>/dev/null | head -1 || true)"
+    if [[ -n "$key" && -f "$HOME/.appstoreconnect/issuer_id" ]]; then
+        local id; id="$(basename "$key" .p8)"; id="${id#AuthKey_}"
+        xcrun notarytool "$@" --key "$key" --key-id "$id" --issuer "$(tr -d '[:space:]' < "$HOME/.appstoreconnect/issuer_id")"
+    else
+        xcrun notarytool "$@" --keychain-profile "$NOTARY_PROFILE"
+    fi
+}
 SPARKLE_ACCOUNT="${ORBIT_SPARKLE_ACCOUNT:-orbit}"
 
 while [[ $# -gt 0 ]]; do
@@ -79,10 +90,10 @@ IDENTITY="$(security find-identity -v -p codesigning | grep "Developer ID Applic
 ok "Developer ID Application certificate ($TEAM_ID)"
 
 if [[ $NOTARIZE == 1 ]]; then
-    xcrun notarytool history --keychain-profile "$NOTARY_PROFILE" >/dev/null 2>&1 \
-        || die "No notarization credentials. Run once:
+    notarytool history >/dev/null 2>&1 \
+        || die "No working notarization login. Install an App Store Connect API key in ~/.appstoreconnect, or run once:
       xcrun notarytool store-credentials $NOTARY_PROFILE --apple-id YOUR_APPLE_ID --team-id $TEAM_ID"
-    ok "notary profile '$NOTARY_PROFILE'"
+    ok "notarization login works"
 fi
 
 if [[ $PUBLISH == 1 ]]; then
@@ -135,11 +146,11 @@ notarize() {
     local file="$1"
     echo "  ${dim}submitting $(basename "$file") to Apple (usually 1–5 minutes)…${reset}"
     local result
-    result="$(xcrun notarytool submit "$file" --keychain-profile "$NOTARY_PROFILE" --wait --output-format json)" || true
+    result="$(notarytool submit "$file" --wait --output-format json)" || true
     if [[ "$result" != *'"status":"Accepted"'* && "$result" != *'"status": "Accepted"'* ]]; then
         local id
         id="$(echo "$result" | python3 -c 'import json,sys; print(json.load(sys.stdin).get("id",""))' 2>/dev/null || true)"
-        [[ -n "$id" ]] && xcrun notarytool log "$id" --keychain-profile "$NOTARY_PROFILE" || echo "$result"
+        [[ -n "$id" ]] && notarytool log "$id" || echo "$result"
         die "Notarization rejected $(basename "$file")"
     fi
     ok "Apple accepted $(basename "$file")"
