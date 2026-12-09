@@ -65,20 +65,21 @@ struct SidebarView: View {
                         }
                         .tag(lab.id)
                     }
-                } header: {
-                    HStack {
-                        Text("Labs")
-                        Spacer()
-                        Button {
-                            let lab = labs.create(named: "Lab")
-                            router.selection = lab.id
-                        } label: {
-                            Image(systemName: "plus")
-                        }
-                        .buttonStyle(.borderless)
-                        .help("New Lab: machines on a private network of their own")
-                        .accessibilityLabel("New Lab")
+                    // a row like the others, not a button squeezed into the header next to the
+                    // section's own show/hide control: its icon lines up with the lab icons
+                    Button {
+                        let lab = labs.create(named: "Lab")
+                        router.selection = lab.id
+                    } label: {
+                        Label("New Lab", systemImage: "plus")
+                            .foregroundStyle(.secondary)
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                            .contentShape(.rect)
                     }
+                    .buttonStyle(.plain)
+                    .help("New Lab: machines on a private network of their own")
+                } header: {
+                    Text("Labs")
                 }
             }
             if !running.isEmpty {

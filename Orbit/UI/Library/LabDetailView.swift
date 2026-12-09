@@ -53,6 +53,7 @@ struct LabDetailView: View {
                                 .foregroundStyle(.secondary)
                         }
                         .font(.callout)
+                        .labelStyle(AlignedIconLabelStyle())
                     }
                     Card(title: "Notes") {
                         TextEditor(text: $notes)
@@ -146,5 +147,16 @@ private struct LabMemberRow: View {
         }
         .buttonStyle(.borderless)
         .padding(.vertical, 8)
+    }
+}
+
+/// Icons in one fixed-width column, so the text of every line starts at the same place
+/// whatever the symbol's width.
+private struct AlignedIconLabelStyle: LabelStyle {
+    func makeBody(configuration: Configuration) -> some View {
+        HStack(alignment: .firstTextBaseline, spacing: 8) {
+            configuration.icon.frame(width: 20)
+            configuration.title
+        }
     }
 }
