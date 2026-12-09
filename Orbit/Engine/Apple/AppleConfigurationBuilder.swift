@@ -110,10 +110,13 @@ struct AppleConfigurationBuilder {
 
         vz.usbControllers = [VZXHCIControllerConfiguration()]
 
+        // `label` is in the macOS 27 SDK only (AccessoryAccess ships with it): older SDKs skip it
+        #if canImport(AccessoryAccess)
         if #available(macOS 27, *) {
             // names the VM in system prompts such as USB device access
             vz.label = String(config.name.prefix(64))
         }
+        #endif
         return vz
     }
 
