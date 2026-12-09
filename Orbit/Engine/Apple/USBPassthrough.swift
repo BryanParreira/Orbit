@@ -1,4 +1,6 @@
+#if canImport(AccessoryAccess)
 import AccessoryAccess
+#endif
 import Foundation
 import IOKit
 import Observation
@@ -13,6 +15,8 @@ struct HostUSBDevice: Identifiable, Hashable {
     let vendorID: Int
     let productID: Int
 }
+
+#if canImport(AccessoryAccess)
 
 /// Hands USB devices plugged into the Mac to running machines (Apple engine, macOS 27 and later).
 ///
@@ -161,3 +165,31 @@ extension USBPassthrough: VZUSBController.Delegate {
         }
     }
 }
+
+#else
+
+/// Built with an SDK older than macOS 27 (no AccessoryAccess framework): USB passthrough is
+/// unavailable, so the USB menu stays hidden and nothing here runs.
+@available(macOS 27, *)
+@Observable
+@MainActor
+final class USBPassthrough: NSObject {
+    static let shared = USBPassthrough()
+
+    nonisolated static let isAvailable = false
+
+    private(set) var devices: [HostUSBDevice] = []
+    private(set) var lastError: String?
+
+    func start() {}
+
+    func owner(of device: HostUSBDevice) -> UUID? { nil }
+
+    func attach(_ device: HostUSBDevice, to vm: VMInstance) async throws {
+        throw VMError.invalidConfiguration("USB passthrough isn't supported by this build of Orbit.")
+    }
+
+    func detach(_ device: HostUSBDevice, from vm: VMInstance) async throws {}
+}
+
+#endif
