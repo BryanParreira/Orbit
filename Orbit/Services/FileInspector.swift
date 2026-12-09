@@ -133,6 +133,21 @@ enum FileInspector {
     }
 
     /// Size of the virtual disk in GiB (not the file size), when it can be told.
+    /// The size of the disk an ASIF image describes, from `diskutil image info --plist`.
+    /// Read tolerantly: not every macOS release reports "Total Bytes", so the sector count and
+    /// the partition table are fallbacks.
+    nonisolated static func asifVirtualBytes(diskutilInfo output: String) -> Int64? {
+        guard let start = output.range(of: "<?xml") ?? output.range(of: "<plist"),
+              let plist = try? PropertyListSerialization.propertyList(from: Data(output[start.lowerBound...].utf8), format: nil) as? [String: Any]
+        else { return nil }
+        let sizes = plist["Size Info"] as? [String: Any] ?? [:]
+        if let bytes = (sizes["Total Bytes"] as? NSNumber)?.int64Value, bytes > 0 { return bytes }
+        if let sectors = (sizes["Sector Count"] as? NSNumber)?.int64Value, sectors > 0 { return sectors * 512 }
+        let partitions = plist["Partitions"] as? [[String: Any]] ?? []
+        let total = partitions.compactMap { ($0["total-space"] as? NSNumber)?.int64Value }.reduce(0, +)
+        return total > 0 ? total : nil
+    }
+
     static func virtualSizeGiB(of url: URL, format: DiskFormat) async -> Int {
         func gib(_ bytes: Int64) -> Int { Int(max(1, (bytes + 1_073_741_823) / 1_073_741_824)) }
         let fileSize = (try? FileManager.default.attributesOfItem(atPath: url.path)[.size] as? Int64) ?? 0
@@ -142,8 +157,7 @@ enum FileInspector {
         case .asif:
             // qemu-img doesn't know ASIF and would report the sparse file's size
             if let output = try? await DiskImageService.run(URL(fileURLWithPath: "/usr/sbin/diskutil"), ["image", "info", "--plist", url.path]),
-               let plist = try? PropertyListSerialization.propertyList(from: Data(output.utf8), format: nil) as? [String: Any],
-               let sizes = plist["Size Info"] as? [String: Any], let bytes = (sizes["Total Bytes"] as? NSNumber)?.int64Value {
+               let bytes = asifVirtualBytes(diskutilInfo: output) {
                 return gib(bytes)
             }
             return gib(fileSize)

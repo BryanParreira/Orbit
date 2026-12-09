@@ -174,7 +174,10 @@ struct AppleConfigurationTests {
         },
     ]
 
-    @Test(arguments: variants)
+    // validate() needs a Mac that can run VMs; GitHub's macOS runners are VMs without nested
+    // virtualization and fail every configuration with "Virtualization is not available on this hardware"
+    @Test(.enabled(if: VZVirtualMachine.isSupported, "Virtualization isn't available on this Mac (a VM without nested virtualization)"),
+          arguments: variants)
     func validates(_ variant: Variant) async throws {
         let dir = FileManager.default.temporaryDirectory.appendingPathComponent("vz-\(UUID().uuidString).orbitvm")
         try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
