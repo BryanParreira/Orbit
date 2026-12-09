@@ -124,6 +124,9 @@ if [[ $PUBLISH == 1 ]]; then
     gh repo view "$REPO" >/dev/null 2>&1 || die "GitHub repo $REPO not found. Create it with:
       gh repo create $REPO --public --source . --push"
     ! gh release view "$TAG" --repo "$REPO" >/dev/null 2>&1 || die "Release $TAG already exists on $REPO"
+    # the tag points at the commit being built, so it must be on GitHub (not only on this Mac)
+    git fetch --quiet origin 2>/dev/null || true
+    [[ -n "$(git branch -r --contains HEAD 2>/dev/null)" ]] || die "Commit $(git rev-parse --short HEAD) isn't pushed. Push it first: the release tag points at it."
     ok "GitHub $REPO"
 fi
 
@@ -290,7 +293,7 @@ if [[ $PUBLISH == 1 ]]; then
     # a pre-release is never "latest", so people on the stable feed don't see it
     [[ $BETA == 1 ]] && DRAFT_ARGS+=(--prerelease)
     # ${a[@]+"${a[@]}"}: macOS's bash 3.2 calls an empty array unbound under set -u
-    gh release create "$TAG" --repo "$REPO" --title "Orbit $VERSION" "${NOTES_ARGS[@]}" ${DRAFT_ARGS[@]+"${DRAFT_ARGS[@]}"} \
+    gh release create "$TAG" --repo "$REPO" --target "$(git rev-parse HEAD)" --title "Orbit $VERSION" "${NOTES_ARGS[@]}" ${DRAFT_ARGS[@]+"${DRAFT_ARGS[@]}"} \
         "$DMG" "$OUT/appcast.xml"
     ok "https://github.com/$REPO/releases/tag/$TAG"
     # beta testers read a fixed feed that always holds the newest of both kinds; keep it current
