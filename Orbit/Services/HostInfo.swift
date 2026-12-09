@@ -124,4 +124,8 @@ enum PreferenceKey {
     static let librarySort = "librarySort"
     /// The version of the privacy policy and terms the user last agreed to.
     static let acceptedLegalVersion = "acceptedLegalVersion"
+    /// Start machines from orbit:// links (and the `orbit` command) without asking each time.
+    static let trustsOrbitLinks = "trustsOrbitLinks"
+    /// List machines in Spotlight and offer them to Siri and Shortcuts suggestions.
+    static let spotlightIndexing = "spotlightIndexing"
 }

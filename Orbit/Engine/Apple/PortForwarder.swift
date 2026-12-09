@@ -4,8 +4,8 @@ import Network
 /// Forwards ports on this Mac to a guest on shared (NAT) networking, for Apple-engine machines.
 ///
 /// Apple's NAT gives each guest an address on a private network only the Mac can reach. This
-/// listens on the Mac's port (on every interface, so other devices on the local network can
-/// connect too) and relays each connection to the same port's counterpart inside the guest,
+/// listens on the Mac's port (on 127.0.0.1 only, unless the forward allows network access, so
+/// other devices can't reach the guest by accident) and relays each connection to the same port's counterpart inside the guest,
 /// whose current address it looks up by the guest's network card.
 @MainActor
 final class PortForwarder {
@@ -25,7 +25,14 @@ final class PortForwarder {
         for forward in forwards {
             guard let port = NWEndpoint.Port(rawValue: UInt16(clamping: forward.hostPort)), forward.guestPort > 0 else { continue }
             do {
-                let listener = try NWListener(using: forward.isUDP ? .udp : .tcp, on: port)
+                let parameters: NWParameters = forward.isUDP ? .udp : .tcp
+                let listener: NWListener
+                if forward.isExposedToNetwork {
+                    listener = try NWListener(using: parameters, on: port)
+                } else {
+                    parameters.requiredLocalEndpoint = .hostPort(host: .ipv4(.loopback), port: port)
+                    listener = try NWListener(using: parameters)
+                }
                 let guestPort = UInt16(clamping: forward.guestPort)
                 let mac = macAddress
                 let queue = queue

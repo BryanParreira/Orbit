@@ -106,14 +106,22 @@ struct QEMUArgumentBuilder {
             }
         }
 
-        // Network: user-mode NAT with port forwards (vmnet modes need root for QEMU)
+        // Network: user-mode NAT with port forwards (vmnet modes need root for QEMU). Every mode
+        // that promises isolation gets restrict=on: the guest can't reach the internet, this Mac's
+        // network or the Mac's own services; only the port forwards below reach it.
         if config.network.mode == .none {
             args += ["-nic", "none"]
         } else {
             var netdev = "user,id=net0"
+            switch config.network.mode {
+            case .hostOnly, .lab: netdev += ",restrict=on"
+            default: break
+            }
             for forward in config.network.portForwards
             where PackageValidator.validPorts.contains(forward.hostPort) && PackageValidator.validPorts.contains(forward.guestPort) {
-                netdev += ",hostfwd=\(forward.isUDP ? "udp" : "tcp")::\(forward.hostPort)-:\(forward.guestPort)"
+                // 127.0.0.1 unless the user chose to let other devices connect
+                let listen = forward.isExposedToNetwork ? "" : "127.0.0.1"
+                netdev += ",hostfwd=\(forward.isUDP ? "udp" : "tcp"):\(listen):\(forward.hostPort)-:\(forward.guestPort)"
             }
             let mac = PackageValidator.isValidMACAddress(config.network.macAddress) ? ",mac=\(config.network.macAddress)" : ""
             args += ["-netdev", netdev, "-device", "virtio-net-pci,netdev=net0\(mac)"]

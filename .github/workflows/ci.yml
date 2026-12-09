@@ -5,6 +5,10 @@ on:
     branches: [main]
   pull_request:
 
+# read-only token: CI only builds and tests
+permissions:
+  contents: read
+
 concurrency:
   group: ci-${{ github.ref }}
   cancel-in-progress: true
@@ -22,4 +26,5 @@ jobs:
       - name: Build
         run: xcodebuild build -project Orbit.xcodeproj -scheme Orbit -derivedDataPath build/DerivedData -quiet
       - name: Test
-        run: xcodebuild test -project Orbit.xcodeproj -scheme Orbit -derivedDataPath build/DerivedData -quiet
+        # not -quiet: a failing test's message is only in the full output
+        run: xcodebuild test -project Orbit.xcodeproj -scheme Orbit -derivedDataPath build/DerivedData

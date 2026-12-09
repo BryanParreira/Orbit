@@ -50,6 +50,9 @@ final class VMInstance: Identifiable {
     nonisolated let id: UUID
 
     var template: OSTemplate? { OSTemplate.template(id: config.templateID) }
+    /// How the machine is named in the system log: a short id, never its name (which can say
+    /// what the machine is for, and ends up in diagnostics and sysdiagnose archives).
+    nonisolated var logID: String { "machine-\(id.uuidString.prefix(8).lowercased())" }
     var appleBackend: AppleBackend? { backend as? AppleBackend }
     var canSuspend: Bool { backend?.supportsSuspend ?? (config.engine == .apple) }
     var hasEmbeddedDisplay: Bool { config.engine == .apple }
@@ -73,7 +76,8 @@ final class VMInstance: Identifiable {
             isPreparingStart = true
             stoppedByUser = false
             defer { isPreparingStart = false }
-            Log.lifecycle.info("Starting \(self.config.name, privacy: .public) (\(self.config.engine.rawValue, privacy: .public), \(self.config.guestOS.rawValue, privacy: .public))")
+            // machine names stay out of the system log: they can say what the machine is for
+            Log.lifecycle.info("Starting \(self.logID, privacy: .public) (\(self.config.engine.rawValue, privacy: .public), \(self.config.guestOS.rawValue, privacy: .public))")
             if config.requireAuthentication {
                 try await DeviceAuthentication.authenticate(reason: "Start the virtual machine “\(config.name)”")
             }
@@ -82,6 +86,13 @@ final class VMInstance: Identifiable {
             if !options.contains(.disposable), await takeAutomaticSnapshotIfDue() {
                 // another machine may have started while the snapshot was taken
                 try ResourceGuard.checkCanStart(self, library: VMLibrary.shared)
+            }
+            // a new network identity for each cold start; a suspended guest keeps the card it has
+            if config.network.randomizeMACOnStart == true, !hasSavedState {
+                config.network.macAddress = NetworkConfiguration.randomMACAddress()
+            }
+            if config.network.mode == .lab, config.network.labID.flatMap({ LabStore.shared.lab(with: $0) }) == nil {
+                throw VMError.invalidConfiguration("“\(config.name)” is set to a lab network, but it isn't in a lab any more. Choose another network in its settings, or add it to a lab.")
             }
             let backend = makeBackendIfNeeded()
             isDisposableRun = options.contains(.disposable)
@@ -438,7 +449,7 @@ final class VMInstance: Identifiable {
                 self.diskUsageBytes = disks.reduce(0) { $0 + DiskImageService.allocatedBytes(at: $1) }
                 self.refreshGuestAddress()
                 guard let free = ResourceGuard.lowDiskSpace(for: self) else { return }
-                Log.lifecycle.warning("Pausing \(self.config.name, privacy: .public): \(free) bytes free")
+                Log.lifecycle.warning("Pausing \(self.logID, privacy: .public): \(free) bytes free")
                 Notifier.post(title: "“\(self.config.name)” was paused", body: "Only \(free.formattedBytes) is left on its disk. Free up space, then resume it.", identifier: "lowdisk-\(self.id)")
                 await self.pause()
                 self.lastError = "“\(self.config.name)” was paused because only \(free.formattedBytes) is left on its disk. Free up space, then resume it."
@@ -464,8 +475,8 @@ final class VMInstance: Identifiable {
         guard state == .running else { guestIPAddress = nil; return }
         switch (config.engine, config.network.mode) {
         case (_, .none): guestIPAddress = nil
-        case (.apple, .nat), (.apple, .hostOnly): guestIPAddress = GuestNetwork.ipAddress(forMAC: config.network.macAddress)
-        case (.qemu, .nat): guestIPAddress = GuestNetwork.qemuUserModeAddress
+        case (.apple, .nat), (.apple, .hostOnly), (.apple, .lab): guestIPAddress = GuestNetwork.ipAddress(forMAC: config.network.macAddress)
+        case (.qemu, _): guestIPAddress = GuestNetwork.qemuUserModeAddress
         default: guestIPAddress = nil
         }
     }
@@ -557,7 +568,7 @@ final class VMInstance: Identifiable {
         backend.onStateChange = { [weak self] state, error in
             guard let self else { return }
             self.state = state
-            Log.lifecycle.info("\(self.config.name, privacy: .public) is now \(String(describing: state), privacy: .public)")
+            Log.lifecycle.info("\(self.logID, privacy: .public) is now \(String(describing: state), privacy: .public)")
             if state == .running {
                 self.startPortForwarding()
                 self.pollGuestAddress()
@@ -597,7 +608,7 @@ final class VMInstance: Identifiable {
 
     /// Show an error to the user, unless it was a cancellation.
     func report(_ error: Error) {
-        Log.lifecycle.error("\(self.config.name, privacy: .public): \(String(describing: error), privacy: .public)")
+        Log.lifecycle.error("\(self.logID, privacy: .public): \(String(describing: error), privacy: .public)")
         if let message = ErrorMessages.message(for: error) {
             lastError = message
         }

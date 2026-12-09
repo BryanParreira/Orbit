@@ -7,6 +7,7 @@ struct PreferencesView: View {
             Tab("General", systemImage: "gearshape") { GeneralPreferences() }
             Tab("Storage", systemImage: "internaldrive") { StoragePreferences() }
             Tab("Engines", systemImage: "cpu") { EnginePreferences() }
+            Tab("Privacy", systemImage: "hand.raised") { PrivacyPreferences() }
             Tab("Updates", systemImage: "arrow.down.circle") { UpdatePreferences() }
             Tab("About", systemImage: "info.circle") { AboutPreferences() }
         }
@@ -239,6 +240,44 @@ private struct EnginePreferences: View {
         case .notInstalled: "Not installed"
         default: "Not supported"
         }
+    }
+}
+
+/// What Orbit itself shares, in plain words, and the switches that reduce it.
+private struct PrivacyPreferences: View {
+    @Environment(VMLibrary.self) private var library
+    @AppStorage(PreferenceKey.spotlightIndexing) private var spotlight = true
+    @AppStorage(PreferenceKey.trustsOrbitLinks) private var trustsLinks = false
+
+    var body: some View {
+        Form {
+            Section {
+                Label("No account, analytics, crash reporting or tracking. Nothing about your machines leaves this Mac.", systemImage: "checkmark.shield")
+                Label("Orbit connects only to download systems you choose (from each project's own server) and to check GitHub for its own updates, which you can turn off under Updates.", systemImage: "network")
+                Label("Machine names are kept out of the system log; logs use a short id instead.", systemImage: "doc.text.magnifyingglass")
+            } header: {
+                Text("What Orbit shares")
+            }
+            Section("This Mac") {
+                Toggle(isOn: $spotlight) {
+                    Text("Show machines in Spotlight and Shortcuts suggestions")
+                    Text("Off removes their names from the system-wide search index.")
+                }
+                .onChange(of: spotlight) { SpotlightIndexer.reindex(library) }
+                Toggle(isOn: $trustsLinks) {
+                    Text("Start machines from links without asking")
+                    Text("orbit:// links and the orbit command. Any web page can open a link, so Orbit asks first unless this is on.")
+                }
+            }
+            Section {
+                Text("A virtual machine hides your Mac from the guest, not you from the internet. Websites and networks the guest talks to still see this Mac's public IP address unless the guest uses Tor or a VPN, and what you do inside the guest can identify you. For anonymity, route the guest through Tor or a VPN you trust (Parrot's AnonSurf, Tor Browser, or a VPN client inside the guest), turn on a new MAC address on every start, keep clipboard and shared folders off, and use a disposable session.")
+                    .font(.callout)
+                    .foregroundStyle(.secondary)
+            } header: {
+                Text("Limits")
+            }
+        }
+        .formStyle(.grouped)
     }
 }
 

@@ -86,6 +86,20 @@ enum PackageValidator {
             if config.network.mode == .bridged {
                 config.network.mode = .nat
             }
+            // a lab is this Mac's own grouping: a package from elsewhere doesn't join one, and
+            // keeps the isolation it asked for instead of gaining internet access
+            if config.network.mode == .lab {
+                removed.append("lab network")
+                config.network.mode = .none
+            }
+            config.network.labID = nil
+            // the ssh account and key are this Mac's: a package could name an option ("-oProxyCommand=…")
+            // as the account, or one of the user's private keys to sign in to a guest it controls
+            if let user = config.sshUser, !SSHAccess.isValidUser(user) {
+                removed.append("ssh account “\(user.prefix(40))”")
+            }
+            config.sshUser = config.sshUser.flatMap { SSHAccess.isValidUser($0) ? $0 : nil }
+            config.sshKeyPath = nil
             config.startWithOrbit = false
             // a machine from elsewhere never chooses where this Mac writes backups
             config.backupSchedule = .off

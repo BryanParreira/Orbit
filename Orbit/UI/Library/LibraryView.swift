@@ -15,6 +15,11 @@ struct LibraryView: View {
         } detail: {
             if !library.vms.isEmpty && !library.isRootUnavailable && (router.selection == nil || router.selection == AppRouter.galleryID) {
                 GalleryView()
+            } else if router.selection == AppRouter.containersID {
+                ContainersView()
+            } else if let id = router.selection, LabStore.shared.lab(with: id) != nil {
+                LabDetailView(labID: id)
+                    .id(id)
             } else if let id = router.selection, let vm = library.vm(with: id) {
                 VMDetailView(vm: vm)
                     .id(vm.id)

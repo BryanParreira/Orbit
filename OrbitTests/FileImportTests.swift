@@ -176,12 +176,27 @@ final class FileImportTests {
         let name = try await DiskImageService.create(in: dir, id: UUID(), sizeGiB: 3, engine: .apple)
         let asif = dir.appendingPathComponent(name)
         // the file itself is a few MB; the disk it describes is 3 GB
-        #expect(await FileInspector.virtualSizeGiB(of: asif, format: .asif) == 3)
+        let info = (try? await DiskImageService.run(URL(fileURLWithPath: "/usr/sbin/diskutil"), ["image", "info", "--plist", asif.path])) ?? "diskutil failed"
+        #expect(await FileInspector.virtualSizeGiB(of: asif, format: .asif) == 3, "diskutil image info: \(info)")
         #expect(!DiskFormat.asif.needsQEMUImg(for: .qemu))
         let imported = try await DiskImporter.importDisk(asif, format: .asif, into: dir, id: UUID(), engine: .qemu)
         #expect(imported.hasSuffix(".img"))
         #expect(FileInspector.inspect(dir.appendingPathComponent(imported)) == .diskImage(.raw))
         #expect(await FileInspector.virtualSizeGiB(of: dir.appendingPathComponent(imported), format: .raw) == 3)
+    }
+
+    @Test func asifSizeIsReadFromEveryDiskutilLayout() {
+        func plist(_ body: String) -> String {
+            "<?xml version=\"1.0\" encoding=\"UTF-8\"?><plist version=\"1.0\"><dict>\(body)</dict></plist>"
+        }
+        let total = plist("<key>Size Info</key><dict><key>Total Bytes</key><integer>3000000000</integer></dict>")
+        let sectors = plist("<key>Size Info</key><dict><key>Sector Count</key><integer>5859375</integer></dict>")
+        let partitions = plist("<key>Partitions</key><array><dict><key>total-space</key><integer>3000000000</integer></dict></array>")
+        #expect(FileInspector.asifVirtualBytes(diskutilInfo: total) == 3_000_000_000)
+        #expect(FileInspector.asifVirtualBytes(diskutilInfo: sectors) == 3_000_000_000)
+        #expect(FileInspector.asifVirtualBytes(diskutilInfo: "a warning first\n" + partitions) == 3_000_000_000)
+        #expect(FileInspector.asifVirtualBytes(diskutilInfo: plist("")) == nil)
+        #expect(FileInspector.asifVirtualBytes(diskutilInfo: "not a plist") == nil)
     }
 
     @Test func conversionWithoutQEMUExplainsWhatToDo() {

@@ -263,9 +263,16 @@ enum DiskImageSafety {
     /// VHD, VHDX) and for QCOW2 brought in from elsewhere.
     static func check(_ url: URL, format: DiskFormat, qemuImg: URL?) async throws {
         if format == .qcow2 { try checkQCOW2Header(url) }
-        guard format != .raw, format != .asif, let qemuImg, FileManager.default.isExecutableFile(atPath: qemuImg.path),
-              let output = try? await DiskImageService.run(qemuImg, ["info", "--output=json", "-f", format.qemuName, url.path]),
-              let info = try? JSONSerialization.jsonObject(with: Data(output.utf8)) as? [String: Any] else { return }
+        guard format != .raw, format != .asif, let qemuImg, FileManager.default.isExecutableFile(atPath: qemuImg.path) else { return }
+        guard let output = try? await DiskImageService.run(qemuImg, ["info", "-U", "--output=json", "-f", format.qemuName, url.path]),
+              let info = try? JSONSerialization.jsonObject(with: Data(output.utf8)) as? [String: Any] else {
+            // fail closed for the formats that can name other files: an image qemu-img can't
+            // describe can't be shown not to
+            if format == .vmdk || format == .qcow2 {
+                throw Unsafe(name: url.lastPathComponent, reason: "couldn't be checked for links to other files")
+            }
+            return
+        }
         try check(info: info, of: url)
     }
 

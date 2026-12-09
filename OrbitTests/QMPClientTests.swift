@@ -25,9 +25,10 @@ struct QMPClientTests {
                 $0.withMemoryRebound(to: sockaddr.self, capacity: 1) { bind(listener, $0, socklen_t(MemoryLayout<sockaddr_un>.size)) }
             }
             guard bound == 0, listen(listener, 1) == 0 else { throw POSIXError(.EADDRINUSE) }
-            let listener = listener
+            // a copy under another name: shadowing `listener` here confuses older compilers about the bind() closure above
+            let listeningSocket = listener
             Thread.detachNewThread {
-                let client = accept(listener, nil, nil)
+                let client = accept(listeningSocket, nil, nil)
                 guard client >= 0 else { return }
                 func send(_ object: [String: Any]) {
                     guard let data = try? JSONSerialization.data(withJSONObject: object) else { return }

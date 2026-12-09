@@ -12,7 +12,8 @@ Orbit runs on your Mac. It has no accounts, no servers of its own and no analyti
 
 - **Your machines.** Virtual machines, their disks, snapshots and settings live in the library folder you choose. Orbit never uploads them.
 - **Preferences.** Orbit's settings are stored in macOS's standard preferences for the app.
-- **Logs.** Orbit writes diagnostic messages to macOS's unified log on your Mac. They stay there under macOS's own retention rules.
+- **Logs.** Orbit writes diagnostic messages to macOS's unified log on your Mac. Machines appear there by a short id, not their names. They stay there under macOS's own retention rules.
+- **Spotlight.** Machine names are added to Spotlight so you can find and start them; turn this off in Settings → Privacy.
 - **Diagnostics report.** Only if you choose *Export Diagnostics*, Orbit builds a text report you can read and save. Machine names, file paths, your user name and MAC addresses are left out. Orbit does not send it anywhere; sharing it is up to you.
 
 ## Connections Orbit makes
@@ -26,6 +27,8 @@ Orbit connects to the internet only to do what you ask:
 | Downloading Windows | microsoft.com | The page you see inside Orbit is Microsoft's own, and Microsoft's privacy statement applies to it. Orbit keeps nothing from that page afterwards. |
 | Downloading Windows drivers | GitHub (virtio-win project) | A request for the driver disc |
 | Downloading macOS | Apple's servers | A request for the restore image |
+| Downloading Parrot Security | Parrot's download server (deb.parrot.sh) and the mirror it sends you to | A request for the machine and its checksum list |
+| Running a container | The registry named in the image (usually Docker Hub), through Apple's container tool | A request for the image. Only when you run one |
 
 Like any internet request, these reveal your IP address to the server that answers. Orbit adds no identifier, cookie or account information to them. Each server's own privacy policy applies to what it does with its logs.
 

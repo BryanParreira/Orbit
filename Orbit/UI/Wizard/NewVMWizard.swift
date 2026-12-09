@@ -309,11 +309,18 @@ private struct ConfigureStep: View {
                 .padding(.vertical, 4)
             }
 
-            if !isMac {
+            if !isMac && !draft.template.source.isAppliance {
                 diskSection
             }
             if draft.existingDisk == nil || !isMac {
                 installerSection
+            }
+            if let note = draft.template.privacyNote {
+                Section("Privacy and security") {
+                    Label(note, systemImage: "hand.raised").font(.callout).foregroundStyle(.secondary)
+                    Label("Orbit sets it up with a new MAC address on every start, no microphone, and no clipboard or shared folders. You can change these in its settings.", systemImage: "checkmark.shield")
+                        .font(.callout).foregroundStyle(.secondary)
+                }
             }
             if let note = draft.template.firstBootNote, draft.template.id == "rocky" || draft.template.id == "alma" {
                 Section {
@@ -544,6 +551,10 @@ private struct ConfigureStep: View {
                 }
             case .custom:
                 fileRow
+            case .appliance:
+                Label("Downloads the ready-made \(draft.template.name) machine from the project's server and checks it against the SHA-256 checksum it publishes. Nothing to install.", systemImage: "arrow.down.circle")
+                    .font(.callout)
+                    .foregroundStyle(.secondary)
             }
         }
     }

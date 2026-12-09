@@ -180,6 +180,22 @@ struct VMActionsMenu: View {
             Button(vm.config.isTemplate ? "Stop Using as Template" : "Use as Template", systemImage: "square.on.square.dashed") {
                 vm.config.isTemplate.toggle()
             }
+            Menu("Lab", systemImage: "square.stack.3d.up") {
+                ForEach(LabStore.shared.labs) { lab in
+                    Button(lab.name) { LabStore.shared.add(vm, to: lab.id) }
+                        .disabled(vm.config.network.labID == lab.id && vm.config.network.mode == .lab)
+                }
+                Button("New Lab with This Machine") {
+                    let lab = LabStore.shared.create(named: "\(vm.config.name) Lab")
+                    LabStore.shared.add(vm, to: lab.id)
+                    AppRouter.shared.selection = lab.id
+                }
+                if vm.config.network.mode == .lab {
+                    Divider()
+                    Button("Remove from Lab") { LabStore.shared.remove(vm) }
+                }
+            }
+            .disabled(vm.state.isActive)
             Button("Move…", systemImage: "externaldrive") { VMActions.move(vm, library: library) }
                 .disabled(vm.state.isActive || vm.installStatus != nil)
             if library.isOutsideLibrary(vm) {

@@ -30,6 +30,37 @@ final class VmnetNetworkManager {
         return attachment
     }
 
+    private var labs: [UUID: Entry] = [:]
+
+    /// The private network of one lab: host mode (no route to the internet or the local
+    /// network), its own subnet, shared by that lab's running machines and no others.
+    func labAttachment(for lab: UUID) throws -> VZVmnetNetworkDeviceAttachment {
+        if let attachment = labs[lab]?.attachment {
+            return attachment
+        }
+        var network: vmnet_network_ref?
+        for subnet in Self.labSubnets(for: lab) {
+            if let made = try? createNetwork(mode: .VMNET_HOST_MODE, subnet: in_addr(s_addr: inet_addr(subnet))) {
+                network = made
+                break
+            }
+        }
+        guard let network else {
+            throw VMError.invalidConfiguration("Orbit couldn't create a private network for this lab. Stop machines in other labs and try again.")
+        }
+        defer { Unmanaged<CFTypeRef>.fromOpaque(UnsafeRawPointer(network)).release() }
+        let attachment = VZVmnetNetworkDeviceAttachment(network: network)
+        labs[lab] = Entry(attachment: attachment)
+        return attachment
+    }
+
+    /// Gateway addresses to try for a lab, starting from one picked by its id so the same lab
+    /// usually gets the same subnet (10.77.x.0/24, outside what NAT and QEMU hand out).
+    nonisolated static func labSubnets(for lab: UUID) -> [String] {
+        let seed = Int(lab.uuid.0) << 8 | Int(lab.uuid.1)
+        return (0..<8).map { "10.77.\((seed + $0 * 31) % 250 + 1).1" }
+    }
+
     /// A fixed subnet outside the ranges NAT and QEMU draw from keeps guest addresses stable.
     private func preferredSubnet(for mode: vmnet_mode_t) -> in_addr? {
         switch mode {

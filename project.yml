@@ -107,6 +107,8 @@ targets:
         COMBINE_HIDPI_IMAGES: YES
         # macOS 27 frameworks (USB passthrough) load only where they exist; Orbit runs on macOS 26 too
         OTHER_LDFLAGS: ["-weak_framework", "AccessoryAccess"]
+        # the macOS 26 SDK has no AccessoryAccess: USBPassthrough.swift builds without it there
+        "OTHER_LDFLAGS[sdk=macosx26*]": []
 
   OrbitTests:
     type: bundle.unit-test

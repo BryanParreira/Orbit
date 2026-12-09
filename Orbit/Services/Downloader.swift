@@ -41,6 +41,8 @@ final class DownloadTask {
 
     /// Download unless a complete file already sits at `destination`.
     func run() async throws -> URL {
+        // HTTPS only, from the first request (redirects are held to the same rule below)
+        guard Self.isAllowedSource(source) else { throw URLError(.secureConnectionFailed) }
         if FileManager.default.fileExists(atPath: destination.path) {
             isFinished = true
             return destination
@@ -270,6 +272,15 @@ final class DownloadTask {
                     done += n
                 }
             }
+        }
+    }
+
+    /// HTTPS, or plain HTTP to this Mac itself (a local mirror; the tests use one).
+    nonisolated static func isAllowedSource(_ url: URL) -> Bool {
+        switch url.scheme?.lowercased() {
+        case "https": true
+        case "http": ["127.0.0.1", "localhost", "::1"].contains(url.host(percentEncoded: false)?.lowercased() ?? "")
+        default: false
         }
     }
 

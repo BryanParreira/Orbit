@@ -69,7 +69,12 @@ case "$cmd" in
     mkdir -p "$support/SSH"
     args=(-o StrictHostKeyChecking=accept-new -o "UserKnownHostsFile=$support/SSH/$id.known_hosts" -o "HostKeyAlias=$id" -p "$port")
     [[ -n "$key" ]] && args+=(-i "${key/#\~/$HOME}")
-    exec ssh "${args[@]}" "${user:-$USER}@$host" "$@"
+    login="${user:-$USER}"
+    # the account comes from a file a machine package can influence: letters and digits only,
+    # so it can never be read as an ssh option
+    [[ "$login" =~ '^[A-Za-z_][A-Za-z0-9_.-]{0,31}$' ]] || die "\"$name\" has an invalid ssh account name."
+    [[ "$host" =~ '^[0-9A-Fa-f.:]+$' && "$port" =~ '^[0-9]+$' ]] || die "\"$name\" has an invalid address."
+    exec ssh "${args[@]}" -- "$login@$host" "$@"
     ;;
   start|suspend|show)
     find_machine "$1"

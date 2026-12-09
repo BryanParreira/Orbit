@@ -53,8 +53,9 @@ struct TemplateGrid: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 24) {
-            group("Native · Apple Virtualization", OSTemplate.all.filter { $0.engine == .apple })
-            group("Compatibility · QEMU", OSTemplate.all.filter { $0.engine == .qemu })
+            group("Native · Apple Virtualization", OSTemplate.all.filter { $0.engine == .apple && !$0.isSecurityFocused })
+            group("Security & Privacy · authorized testing only", OSTemplate.all.filter(\.isSecurityFocused))
+            group("Compatibility · QEMU", OSTemplate.all.filter { $0.engine == .qemu && !$0.isSecurityFocused })
         }
     }
 

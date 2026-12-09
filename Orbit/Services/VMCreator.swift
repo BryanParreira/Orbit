@@ -47,7 +47,7 @@ struct VMDraft {
         guestOS = template.guestOS
         rosetta = template.recommendsRosetta && HostInfo.rosettaAvailability != .notSupported
         switch template.source {
-        case .macOSRestoreImage, .resolver: installer = .download
+        case .macOSRestoreImage, .resolver, .appliance: installer = .download
         case .manual, .microsoft, .custom: installer = .none
         }
     }
@@ -65,6 +65,14 @@ enum VMCreator {
         config.clipboardSharing = draft.clipboardSharing && draft.guestOS == .linux && draft.engine == .apple
         if let folder = draft.sharedFolder {
             config.sharedFolders = [SharedFolder(path: folder.path)]
+        }
+        if draft.template.isSecurityFocused {
+            // privacy-minded defaults: a new network identity each start, no microphone, nothing
+            // from the Mac's clipboard, and a tag so these machines are easy to find
+            config.network.randomizeMACOnStart = true
+            config.audioInput = false
+            config.clipboardSharing = false
+            config.tags = ["security"]
         }
         if let setup = draft.unattended, setup.isValid, UnattendedSetup.kind(forTemplate: draft.template.id) != nil {
             config.sshUser = setup.username
@@ -85,12 +93,14 @@ enum VMCreator {
         }
         let bundle = try library.makeBundle(named: config.name, in: draft.location)
         do {
-            if draft.existingDisk == nil {
+            if draft.template.source.isAppliance {
+                // the machine arrives ready-made: its disks come with it in `finish`
+            } else if draft.existingDisk == nil {
                 let diskID = UUID()
                 let diskName = try await DiskImageService.create(in: bundle.url, id: diskID, sizeGiB: draft.diskGiB, engine: draft.engine)
                 config.disks = [DiskConfiguration(id: diskID, path: diskName, sizeGiB: draft.diskGiB, interface: diskInterface(for: draft))]
             }
-            if draft.engine == .apple && draft.guestOS != .macOS {
+            if draft.engine == .apple && draft.guestOS != .macOS && !draft.template.source.isAppliance {
                 try PlatformProvisioner.provisionGeneric(bundle: bundle)
             }
             if case .local(let url) = draft.installer, draft.guestOS != .macOS {
@@ -151,6 +161,9 @@ enum VMCreator {
                 if installed, draft.startWhenReady {
                     await vm.start()
                 }
+            } else if draft.installer == .download, case .appliance(let resolver) = draft.template.source {
+                try await installAppliance(resolver, for: vm, draft: draft, library: library)
+                return
             } else {
                 if draft.installer == .download, case .resolver(let resolver) = draft.template.source {
                     vm.installStatus = "Finding the latest \(draft.template.name)…"
@@ -196,7 +209,7 @@ enum VMCreator {
             }
         } catch {
             failed = true
-            Log.library.error("Setting up \(vm.config.name, privacy: .public) failed: \(error.localizedDescription, privacy: .public)")
+            Log.library.error("Setting up \(vm.logID, privacy: .public) failed: \(error.localizedDescription, privacy: .public)")
             vm.report(error)
             if ErrorMessages.message(for: error) != nil {
                 Notifier.post(title: "Couldn’t set up “\(vm.config.name)”", body: ErrorMessages.message(for: error) ?? "", identifier: "setup-\(vm.id)")
@@ -208,6 +221,72 @@ enum VMCreator {
         vm.installStatus = nil
         vm.installProgress = nil
         vm.activeDownload = nil
+    }
+
+    /// Download a ready-made machine (a UTM package in a zip), verify it, import it in place of
+    /// the placeholder that showed the progress, and give it the draft's name and settings.
+    private static func installAppliance(_ resolver: ISOResolver, for placeholder: VMInstance, draft: VMDraft, library: VMLibrary) async throws {
+        let name = draft.template.name
+        placeholder.installStatus = "Finding the latest \(name)…"
+        let resolved = try await resolver.resolve()
+        placeholder.installStatus = "Downloading \(name) \(resolved.version)"
+        let archive = try await download(resolved.url, into: library, for: placeholder)
+        guard let checksum = resolved.checksumURL else { throw ChecksumVerifier.Failure.unavailable(archive.lastPathComponent) }
+        placeholder.installStatus = "Verifying \(name) \(resolved.version)…"
+        placeholder.installProgress = nil
+        try await ChecksumVerifier.verify(archive, against: checksum) { fraction in
+            Task { @MainActor in placeholder.installProgress = fraction }
+        }
+        placeholder.installProgress = nil
+
+        placeholder.installStatus = "Unpacking \(name)…"
+        // beside the archive, on the same drive, so the import can clone instead of copying
+        let work = archive.deletingLastPathComponent().appendingPathComponent(".orbit-unpack-\(UUID().uuidString.prefix(8))", isDirectory: true)
+        defer { try? FileManager.default.removeItem(at: work) }
+        try FileManager.default.createDirectory(at: work, withIntermediateDirectories: true, attributes: [.posixPermissions: 0o700])
+        try await DiskImageService.run(URL(fileURLWithPath: "/usr/bin/ditto"), ["-x", "-k", archive.path, work.path])
+        // a link in the archive could hand the machine a file elsewhere on this Mac
+        let links = PackageValidator.symbolicLinks(in: work)
+        guard links.isEmpty else {
+            throw VMError.invalidConfiguration("The \(name) download contains links to other files (\(links.prefix(3).joined(separator: ", "))), so Orbit won't use it.")
+        }
+        guard let package = Self.findUTMPackage(in: work) else {
+            throw VMError.invalidConfiguration("The \(name) download didn't contain a virtual machine Orbit recognizes.")
+        }
+
+        placeholder.installStatus = "Importing \(name)…"
+        let wanted = placeholder.config.name
+        let wasSelected = AppRouter.shared.selection == placeholder.id
+        let vm = try await UTMImporter.importPackage(at: package, into: library)
+        placeholder.installStatus = nil
+        try? await library.delete(placeholder, permanently: true, removeInstaller: false)
+        vm.config.name = library.uniqueName(wanted)
+        vm.config.templateID = draft.template.id
+        // UTM's QEMU machines don't say what they run; this one is Linux (virtio display, not ramfb)
+        vm.config.guestOS = draft.guestOS
+        vm.config.cpuCount = draft.cpuCount
+        vm.config.memoryMiB = draft.memoryMiB
+        vm.config.network.randomizeMACOnStart = draft.template.isSecurityFocused ? true : vm.config.network.randomizeMACOnStart
+        vm.config.audioInput = false
+        vm.config.clipboardSharing = false
+        if draft.template.isSecurityFocused { vm.config.tags = ["security"] }
+        if let folder = draft.sharedFolder { vm.config.sharedFolders = [SharedFolder(path: folder.path)] }
+        vm.saveNow()
+        if wasSelected { AppRouter.shared.selection = vm.id }
+        Notifier.post(title: "“\(vm.config.name)” is ready", body: "\(name) \(resolved.version) is set up. Open Orbit to start it.", identifier: "setup-\(vm.id)")
+        if draft.startWhenReady { await vm.start() }
+    }
+
+    /// The first `.utm` package in `folder` or one level below it.
+    private static func findUTMPackage(in folder: URL) -> URL? {
+        let fm = FileManager.default
+        let top = (try? fm.contentsOfDirectory(at: folder, includingPropertiesForKeys: [.isDirectoryKey])) ?? []
+        if let package = top.first(where: { $0.pathExtension.lowercased() == "utm" }) { return package }
+        for dir in top where (try? dir.resourceValues(forKeys: [.isDirectoryKey]))?.isDirectory == true && dir.lastPathComponent != "__MACOSX" {
+            let inner = (try? fm.contentsOfDirectory(at: dir, includingPropertiesForKeys: nil)) ?? []
+            if let package = inner.first(where: { $0.pathExtension.lowercased() == "utm" }) { return package }
+        }
+        return nil
     }
 
     /// The image must be one Microsoft lists on its page (when the page lists any; the link
