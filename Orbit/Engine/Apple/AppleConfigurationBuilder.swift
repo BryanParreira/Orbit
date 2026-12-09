@@ -225,12 +225,21 @@ struct AppleConfigurationBuilder {
             device.attachment = VZNATNetworkDeviceAttachment()
         case .bridged:
             let interfaces = VZBridgedNetworkInterface.networkInterfaces
-            guard let interface = interfaces.first(where: { $0.identifier == network.bridgeInterface }) ?? interfaces.first else {
-                throw VMError.invalidConfiguration("No network interface is available for bridging.")
+            // a chosen interface that is gone is an error, not a silent switch to another network
+            let chosen = network.bridgeInterface.map { id in interfaces.first { $0.identifier == id } }
+            guard let interface = chosen ?? interfaces.first else {
+                throw VMError.invalidConfiguration(network.bridgeInterface == nil
+                    ? "No network interface is available for bridging."
+                    : "The network interface this machine bridges to (\(network.bridgeInterface ?? "")) isn't available. Choose another in Settings → Network.")
             }
             device.attachment = VZBridgedNetworkDeviceAttachment(interface: interface)
         case .hostOnly:
             device.attachment = try VmnetNetworkManager.shared.attachment(for: .VMNET_HOST_MODE)
+        case .lab:
+            guard let lab = network.labID else {
+                throw VMError.invalidConfiguration("This machine is set to a lab network but belongs to no lab.")
+            }
+            device.attachment = try VmnetNetworkManager.shared.labAttachment(for: lab)
         }
         return [device]
     }

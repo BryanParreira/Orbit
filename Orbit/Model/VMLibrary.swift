@@ -515,7 +515,7 @@ final class VMLibrary {
         let destination = Self.uniquePackageURL(named: "\(vm.config.name) Backup \(stamp)", in: folder)
         vm.installStatus = "Backing up…"
         defer { vm.installStatus = nil }
-        Log.library.info("Backing up \(vm.config.name, privacy: .public)")
+        Log.library.info("Backing up \(vm.logID, privacy: .public)")
         let source = vm.bundle.url
         let marker = BackupMarker(machineID: vm.id, machineName: vm.config.name, createdAt: Date())
         do {
@@ -560,7 +560,7 @@ final class VMLibrary {
         let folder = URL(fileURLWithPath: path, isDirectory: true)
         // an unplugged drive just means the backup waits for next time
         guard (try? folder.checkResourceIsReachable()) == true else {
-            Log.library.info("Backup drive for \(vm.config.name, privacy: .public) isn't connected")
+            Log.library.info("Backup drive for \(vm.logID, privacy: .public) isn't connected")
             return
         }
         do {

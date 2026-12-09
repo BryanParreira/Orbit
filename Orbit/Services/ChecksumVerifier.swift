@@ -44,7 +44,10 @@ enum ChecksumVerifier {
 
     /// The hash listed for `fileName`, in either "hash  name" (GNU) or "SHA256 (name) = hash" (BSD) form.
     static func expectedHash(for fileName: String, from url: URL) async throws -> String {
-        let (data, response) = try await URLSession.shared.data(from: url)
+        // HTTPS only, redirects included: the checksum is what makes the download trustworthy.
+        // A list already on this Mac (a file URL) is read as it is.
+        guard url.isFileURL || DownloadTask.isAllowedSource(url) else { throw URLError(.secureConnectionFailed) }
+        let (data, response) = try await URLSession.shared.data(from: url, delegate: DownloadTask.RedirectPolicy())
         if let http = response as? HTTPURLResponse, http.statusCode != 200 { throw URLError(.badServerResponse) }
         return try expectedHash(for: fileName, in: String(decoding: data, as: UTF8.self))
     }

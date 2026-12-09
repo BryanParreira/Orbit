@@ -201,11 +201,15 @@ struct OrbitShortcuts: AppShortcutsProvider {
 @MainActor
 enum SpotlightIndexer {
     static func reindex(_ library: VMLibrary) {
-        let entities = library.vms.map(MachineEntity.init)
+        // machine names can say what they are for; people who'd rather they weren't in the
+        // system-wide index can turn it off (Settings → Privacy)
+        let enabled = UserDefaults.standard.object(forKey: PreferenceKey.spotlightIndexing) as? Bool ?? true
+        let entities = enabled ? library.vms.map(MachineEntity.init) : []
         Task.detached(priority: .utility) {
             do {
                 let index = CSSearchableIndex.default()
                 try await index.deleteAllSearchableItems()
+                guard !entities.isEmpty else { return }
                 try await index.indexAppEntities(entities)
             } catch {
                 Log.library.error("Spotlight indexing failed: \(error.localizedDescription, privacy: .public)")

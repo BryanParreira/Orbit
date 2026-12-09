@@ -139,6 +139,9 @@ enum NetworkMode: String, Codable, CaseIterable, Identifiable {
     case hostOnly
     case bridged
     case none
+    /// A private network shared only by the machines of one lab (see `Lab`): no internet, and
+    /// nothing else on this Mac's network can reach them.
+    case lab
 
     var id: String { rawValue }
 
@@ -148,6 +151,18 @@ enum NetworkMode: String, Codable, CaseIterable, Identifiable {
         case .hostOnly: "Host Only"
         case .bridged: "Bridged"
         case .none: "Disconnected"
+        case .lab: "Lab Network"
+        }
+    }
+
+    /// What the guest can reach, in plain words, for the settings page.
+    var reachDescription: String {
+        switch self {
+        case .nat: "Internet through this Mac. Other devices on your network can't reach the machine, except through port forwards you add."
+        case .hostOnly: "This Mac and other host-only machines. No internet."
+        case .bridged: "Your local network directly, as if it were another computer on it."
+        case .none: "Nothing. The machine has no network card."
+        case .lab: "Only the other machines in its lab and this Mac. No internet."
         }
     }
 }
@@ -157,6 +172,11 @@ struct PortForward: Codable, Identifiable, Hashable {
     var isUDP = false
     var hostPort: Int
     var guestPort: Int
+    /// Listen on every network interface, so other devices can connect. Optional so older
+    /// configurations still load; nil and false mean this Mac only (127.0.0.1).
+    var allowsNetworkAccess: Bool?
+
+    var isExposedToNetwork: Bool { allowsNetworkAccess == true }
 }
 
 struct NetworkConfiguration: Codable, Hashable {
@@ -165,6 +185,11 @@ struct NetworkConfiguration: Codable, Hashable {
     var bridgeInterface: String?
     /// Mac ports forwarded to the guest (shared networking, both engines).
     var portForwards: [PortForward] = []
+    /// The lab whose private network the machine joins, when `mode` is `.lab`.
+    var labID: UUID?
+    /// A fresh MAC address on every cold start, so the guest's network card can't be used to
+    /// recognise it across sessions. Optional so older configurations still load.
+    var randomizeMACOnStart: Bool?
 
     /// Locally administered unicast address, same scheme as VZMACAddress.randomLocallyAdministered().
     static func randomMACAddress() -> String {

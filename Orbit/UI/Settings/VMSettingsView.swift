@@ -348,8 +348,19 @@ private struct ResizeSheet: View {
 private struct NetworkSection: View {
     @Binding var config: VMConfiguration
 
+    /// Lab networks are joined from a lab (or the machine's Lab menu), never picked here
+    /// without one. QEMU has no shared host-only network; its Host Only is fully isolated.
     private var modes: [NetworkMode] {
-        config.engine == .apple ? NetworkMode.allCases : [.nat, .none]
+        var modes: [NetworkMode] = config.engine == .apple ? [.nat, .hostOnly, .bridged, .none] : [.nat, .hostOnly, .none]
+        if config.network.mode == .lab { modes.append(.lab) }
+        return modes
+    }
+
+    private var reach: String {
+        if config.engine == .qemu && (config.network.mode == .hostOnly || config.network.mode == .lab) {
+            return "Isolated: no internet, and no other machines. Only port forwards on this Mac reach it."
+        }
+        return config.network.mode.reachDescription
     }
 
     var body: some View {
@@ -357,6 +368,10 @@ private struct NetworkSection: View {
             Picker("Mode", selection: $config.network.mode) {
                 ForEach(modes) { Text($0.displayName).tag($0) }
             }
+            if config.network.mode == .lab {
+                LabeledContent("Lab", value: config.network.labID.flatMap { LabStore.shared.lab(with: $0)?.name } ?? "None (it won't start)")
+            }
+            Text(reach).font(.caption).foregroundStyle(.secondary)
             if config.network.mode == .bridged {
                 Picker("Interface", selection: Binding(get: { config.network.bridgeInterface ?? "" }, set: { config.network.bridgeInterface = $0.isEmpty ? nil : $0 })) {
                     Text("Automatic").tag("")
@@ -380,11 +395,18 @@ private struct NetworkSection: View {
                         .help("Generate a new address")
                     }
                 }
+                Toggle("New MAC address on every start", isOn: Binding(
+                    get: { config.network.randomizeMACOnStart ?? false },
+                    set: { config.network.randomizeMACOnStart = $0 }))
+                Text("Networks the guest joins see a different network card each session. A suspended machine keeps its address until it is shut down.")
+                    .font(.caption).foregroundStyle(.secondary)
             }
-            if config.network.mode == .nat {
+            if config.network.mode == .nat || (config.engine == .qemu && config.network.mode != .none) {
                 PortForwardEditor(forwards: $config.network.portForwards)
-                if config.engine == .apple && !config.network.portForwards.isEmpty {
-                    Text("Other devices on your network reach these ports at this Mac's address. Changes apply the next time the machine starts.")
+                if !config.network.portForwards.isEmpty {
+                    Text(config.network.portForwards.contains(where: \.isExposedToNetwork)
+                         ? "Ports marked “Network” can be reached by other devices at this Mac's address. The rest only from this Mac. Changes apply the next time the machine starts."
+                         : "Only this Mac can connect (127.0.0.1). Changes apply the next time the machine starts.")
                         .font(.caption).foregroundStyle(.secondary)
                 }
             }
@@ -423,6 +445,14 @@ private struct PortForwardEditor: View {
                 TextField("Host", value: port(forward.id, \.hostPort), format: .number.grouping(.never))
                 Image(systemName: "arrow.right").foregroundStyle(.secondary)
                 TextField("Guest", value: port(forward.id, \.guestPort), format: .number.grouping(.never))
+                Toggle("Network", isOn: Binding(
+                    get: { forwards.first { $0.id == forward.id }?.isExposedToNetwork ?? false },
+                    set: { value in
+                        if let i = forwards.firstIndex(where: { $0.id == forward.id }) { forwards[i].allowsNetworkAccess = value }
+                    }))
+                    .toggleStyle(.checkbox)
+                    .controlSize(.small)
+                    .help("Let other devices on your network connect to this port, not only this Mac")
                 Button(role: .destructive) {
                     forwards.removeAll { $0.id == forward.id }
                 } label: {

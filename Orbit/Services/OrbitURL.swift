@@ -5,7 +5,8 @@ import Foundation
 ///
 /// Forms: `orbit://<action>/<machine name or id>`, where the action is `show`, `start`,
 /// `suspend` or `ssh`. Links can't shut a machine down or delete anything: any web page can
-/// open one, so only harmless actions are allowed.
+/// open one, so only harmless actions are allowed, and starting a machine (which can reach the
+/// network, and spends memory) asks first unless the user said not to.
 enum OrbitURL {
     static let scheme = "orbit"
 
@@ -32,6 +33,25 @@ enum OrbitURL {
         return library.vms.first { $0.config.name.compare(name, options: [.caseInsensitive, .diacriticInsensitive]) == .orderedSame }
     }
 
+    /// A web page could open `orbit://start/…` without the user meaning to start anything.
+    @MainActor
+    static func confirmStart(_ vm: VMInstance) -> Bool {
+        if UserDefaults.standard.bool(forKey: PreferenceKey.trustsOrbitLinks) { return true }
+        NSApp.activate()
+        let alert = NSAlert()
+        alert.messageText = "Start “\(vm.config.name)”?"
+        alert.informativeText = "A link or the orbit command asked Orbit to start this machine. If you didn't just do that, click Cancel."
+        alert.addButton(withTitle: "Start")
+        alert.addButton(withTitle: "Cancel")
+        alert.showsSuppressionButton = true
+        alert.suppressionButton?.title = "Don't ask again for links and the orbit command"
+        let answer = alert.runModal()
+        if answer == .alertFirstButtonReturn, alert.suppressionButton?.state == .on {
+            UserDefaults.standard.set(true, forKey: PreferenceKey.trustsOrbitLinks)
+        }
+        return answer == .alertFirstButtonReturn
+    }
+
     @MainActor
     static func handle(_ url: URL, library: VMLibrary) async {
         guard let command = parse(url) else {
@@ -40,6 +60,9 @@ enum OrbitURL {
         }
         guard let vm = machine(named: command.machine, in: library) else {
             Log.library.error("orbit:// link names a machine that doesn't exist")
+            return
+        }
+        if command.action == .start || command.action == .ssh, vm.state == .stopped, !confirmStart(vm) {
             return
         }
         switch command.action {

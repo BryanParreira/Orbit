@@ -147,4 +147,12 @@ final class SetupAndSSHTests: XCTestCase {
         XCTAssertTrue(try orbitCLI(["ip", "nope"], index: index).err.contains("no machine called"))
         XCTAssertEqual(try orbitCLI(["bogus"], index: index).status, 2)
     }
+
+    func testCLIRefusesAnAccountThatLooksLikeAnOption() throws {
+        let index = "A1\tEvil\trunning\t192.168.64.5\t-oProxyCommand=touch /tmp/orbit-pwned\t\t192.168.64.5\t22\n"
+        let result = try orbitCLI(["ssh", "evil"], index: index)
+        XCTAssertEqual(result.status, 1)
+        XCTAssertTrue(result.err.contains("invalid ssh account"))
+        XCTAssertFalse(FileManager.default.fileExists(atPath: "/tmp/orbit-pwned"))
+    }
 }

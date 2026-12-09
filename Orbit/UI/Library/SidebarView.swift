@@ -7,6 +7,7 @@ struct SidebarView: View {
     @State private var search = ""
     @State private var tagFilter: String?
     @AppStorage(PreferenceKey.librarySort) private var sort = LibrarySort.created
+    @State private var labs = LabStore.shared
 
     private var allTags: [String] {
         Set(library.vms.flatMap(\.config.tags)).sorted { $0.localizedCaseInsensitiveCompare($1) == .orderedAscending }
@@ -44,6 +45,41 @@ struct SidebarView: View {
                     Image(systemName: "square.grid.2x2")
                 }
                 .tag(AppRouter.galleryID)
+                Label("Containers", systemImage: "shippingbox")
+                    .tag(AppRouter.containersID)
+            }
+            if search.isEmpty && tagFilter == nil {
+                Section {
+                    ForEach(labs.labs) { lab in
+                        Label {
+                            HStack {
+                                Text(lab.name).lineLimit(1)
+                                Spacer()
+                                let count = labs.members(of: lab.id, in: library).count
+                                Text("\(count)")
+                                    .font(.caption.monospacedDigit())
+                                    .foregroundStyle(.secondary)
+                            }
+                        } icon: {
+                            Image(systemName: "square.stack.3d.up")
+                        }
+                        .tag(lab.id)
+                    }
+                } header: {
+                    HStack {
+                        Text("Labs")
+                        Spacer()
+                        Button {
+                            let lab = labs.create(named: "Lab")
+                            router.selection = lab.id
+                        } label: {
+                            Image(systemName: "plus")
+                        }
+                        .buttonStyle(.borderless)
+                        .help("New Lab: machines on a private network of their own")
+                        .accessibilityLabel("New Lab")
+                    }
+                }
             }
             if !running.isEmpty {
                 Section("Running") {

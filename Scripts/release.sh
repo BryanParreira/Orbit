@@ -27,17 +27,39 @@ BETA=0
 PLAIN_DMG="${ORBIT_PLAIN_DMG:-0}"
 NOTARY_PROFILE="${ORBIT_NOTARY_PROFILE:-orbit-notary}"
 
-# Notarize with the App Store Connect API key in ~/.appstoreconnect when it is installed; otherwise use the keychain profile.
+# Notarization credentials, first match wins:
+#   1. App Store Connect API key from the environment (CI, or a one-off run):
+#        ORBIT_ASC_KEY_PATH=/path/AuthKey_ABC123.p8 ORBIT_ASC_KEY_ID=ABC123 ORBIT_ASC_ISSUER_ID=<uuid>
+#   2. App Store Connect API key installed in ~/.appstoreconnect/private_keys/AuthKey_<id>.p8,
+#      with the issuer ID in ~/.appstoreconnect/issuer_id
+#   3. A notarytool keychain profile (ORBIT_NOTARY_PROFILE, default "orbit-notary"), unless
+#      ORBIT_REQUIRE_API_KEY=1
+# The .p8 key is a secret: keep it out of the repository (it is never copied anywhere by this script).
+ASC_KEY_PATH="${ORBIT_ASC_KEY_PATH:-}"
+ASC_KEY_ID="${ORBIT_ASC_KEY_ID:-}"
+ASC_ISSUER_ID="${ORBIT_ASC_ISSUER_ID:-}"
+if [[ -z "$ASC_KEY_PATH" ]]; then
+    ASC_KEY_PATH="$(ls "$HOME"/.appstoreconnect/private_keys/AuthKey_*.p8 2>/dev/null | head -1 || true)"
+    if [[ -n "$ASC_KEY_PATH" && -z "$ASC_KEY_ID" ]]; then ASC_KEY_ID="$(basename "$ASC_KEY_PATH" .p8)"; ASC_KEY_ID="${ASC_KEY_ID#AuthKey_}"; fi
+    if [[ -n "$ASC_KEY_PATH" && -z "$ASC_ISSUER_ID" && -f "$HOME/.appstoreconnect/issuer_id" ]]; then
+        ASC_ISSUER_ID="$(tr -d '[:space:]' < "$HOME/.appstoreconnect/issuer_id")"
+    fi
+fi
+uses_api_key() { [[ -n "$ASC_KEY_PATH" && -f "$ASC_KEY_PATH" && -n "$ASC_KEY_ID" && -n "$ASC_ISSUER_ID" ]]; }
+
 notarytool() {
-    local key; key="$(ls "$HOME"/.appstoreconnect/private_keys/AuthKey_*.p8 2>/dev/null | head -1 || true)"
-    if [[ -n "$key" && -f "$HOME/.appstoreconnect/issuer_id" ]]; then
-        local id; id="$(basename "$key" .p8)"; id="${id#AuthKey_}"
-        xcrun notarytool "$@" --key "$key" --key-id "$id" --issuer "$(tr -d '[:space:]' < "$HOME/.appstoreconnect/issuer_id")"
+    if uses_api_key; then
+        xcrun notarytool "$@" --key "$ASC_KEY_PATH" --key-id "$ASC_KEY_ID" --issuer "$ASC_ISSUER_ID"
+    elif [[ "${ORBIT_REQUIRE_API_KEY:-0}" == 1 ]]; then
+        echo "ORBIT_REQUIRE_API_KEY=1 but no App Store Connect API key is configured (ORBIT_ASC_KEY_PATH, ORBIT_ASC_KEY_ID, ORBIT_ASC_ISSUER_ID)." >&2
+        return 1
     else
         xcrun notarytool "$@" --keychain-profile "$NOTARY_PROFILE"
     fi
 }
 SPARKLE_ACCOUNT="${ORBIT_SPARKLE_ACCOUNT:-orbit}"
+# CI has no login keychain: the Sparkle private key can come from a file instead (never commit it)
+SPARKLE_KEY_FILE="${ORBIT_SPARKLE_KEY_FILE:-}"
 
 while [[ $# -gt 0 ]]; do
     case "$1" in
@@ -91,9 +113,10 @@ ok "Developer ID Application certificate ($TEAM_ID)"
 
 if [[ $NOTARIZE == 1 ]]; then
     notarytool history >/dev/null 2>&1 \
-        || die "No working notarization login. Install an App Store Connect API key in ~/.appstoreconnect, or run once:
+        || die "No working notarization login. Set ORBIT_ASC_KEY_PATH, ORBIT_ASC_KEY_ID and ORBIT_ASC_ISSUER_ID (App Store Connect API key),
+      install the key in ~/.appstoreconnect, or run once:
       xcrun notarytool store-credentials $NOTARY_PROFILE --apple-id YOUR_APPLE_ID --team-id $TEAM_ID"
-    ok "notarization login works"
+    if uses_api_key; then ok "notarization login works (App Store Connect API key $ASC_KEY_ID)"; else ok "notarization login works (keychain profile $NOTARY_PROFILE)"; fi
 fi
 
 if [[ $PUBLISH == 1 ]]; then
@@ -241,8 +264,10 @@ if in_list: out.append("</ul>")
 open(sys.argv[2], "w", encoding="utf-8").write("\n".join(out))
 PY
 fi
+SPARKLE_KEY_ARGS=(--account "$SPARKLE_ACCOUNT")
+[[ -n "$SPARKLE_KEY_FILE" ]] && SPARKLE_KEY_ARGS=(--ed-key-file "$SPARKLE_KEY_FILE")
 "$SPARKLE_BIN/generate_appcast" \
-    --account "$SPARKLE_ACCOUNT" \
+    "${SPARKLE_KEY_ARGS[@]}" \
     --download-url-prefix "https://github.com/$REPO/releases/download/$TAG/" \
     --embed-release-notes \
     --link "https://github.com/$REPO" \

@@ -13,6 +13,7 @@ Please report security problems privately through [GitHub Security Advisories](h
 - **Nothing installed on your system.** No privileged helper, launch agent, login item, kernel or system extension. Orbit never asks for an administrator password.
 - **No partitioning.** Orbit never partitions or formats your Mac's disks. Virtual disks are ordinary files inside each machine's package. The only time a disk image is attached is while converting an Apple ASIF image you import into a QEMU machine: macOS attaches it briefly, without mounting any volume, and detaches it when the copy is done.
 - **No telemetry.** No analytics, crash reporting or tracking of any kind.
+- **Minimal logs.** Machines are named in the system log by a short id, never by name. Spotlight indexing of machine names can be turned off in Settings → Privacy.
 
 ### Updates
 
@@ -22,7 +23,8 @@ Please report security problems privately through [GitHub Security Advisories](h
 
 ### Downloads
 
-- Guest systems are downloaded only over HTTPS from each project's official server. A download that is redirected to plain HTTP is refused. Large files are fetched in several parallel ranges; the finished file goes through the same checksum verification as any other.
+- Guest systems are downloaded only over HTTPS from each project's official server. A download, a checksum list or a mirror index that is redirected to plain HTTP is refused.
+- Checksums come from the same project server as the image, over HTTPS. That catches damaged or swapped downloads, but not a compromised project server: Orbit doesn't yet verify the projects' OpenPGP signatures on those lists (Kali's SHA256SUMS.gpg, Parrot's signed-hashes.txt). Large files are fetched in several parallel ranges; the finished file goes through the same checksum verification as any other.
 - Every image is verified against the SHA-256 checksum the project publishes. Verification fails closed: an image that doesn't match is deleted, and an image whose checksum can't be fetched isn't used.
 - Windows is downloaded from the link Microsoft's own download page hands out, shown inside Orbit in a private browser view that keeps nothing afterwards. Orbit accepts only HTTPS links on microsoft.com, and checks the image against the SHA-256 checksums that page lists.
 - The VirtIO drivers for Windows guests come from the [virtio-win](https://github.com/virtio-win/virtio-win-pkg-scripts) project over HTTPS. The project publishes no checksum for its ISO, so Orbit pins one exact release by its SHA-256 and refuses anything else. Only the driver files are taken from it. The answer file and install script on the drivers disc are written by Orbit, run only inside the Windows guest during its setup, and don't set accounts, product keys or disk layout. Windows also checks each driver's signature before installing it.
@@ -43,6 +45,11 @@ Please report security problems privately through [GitHub Security Advisories](h
 - Guests run in Apple's Virtualization framework (each in its own sandboxed process) or in QEMU, a separate process.
 - A guest sees only what you give it: shared folders you choose (optionally read-only), the clipboard only if you turn it on (off by default), the microphone only if you turn it on (off by default).
 - Networking defaults to NAT, so guests aren't reachable from your local network.
+- Port forwards listen on this Mac only (127.0.0.1). A forward reaches other devices only when you tick **Network** for it.
+- **Host Only** on QEMU is fully isolated (`restrict=on`): no internet and no access to the Mac's services, only port forwards. Before this, QEMU silently gave such machines NAT internet access.
+- **Labs** put machines on a private vmnet network of their own (host mode, own subnet): no internet, nothing else on your network can reach them. QEMU machines in a lab are isolated on their own.
+- Machines can get a **new MAC address on every start**. Security templates (Kali, Kali Live, Parrot) start with that on, and with clipboard, shared folders and microphone off.
+- `orbit://start` and `orbit://ssh` links ask before starting a machine, because any web page can open them (Settings → Privacy can turn the prompt off for the `orbit` command).
 - QEMU's control sockets live in your user's private temporary folder, accessible only to you. File paths are escaped before being passed to QEMU, so a file name can't inject options.
 
 ### Machines from elsewhere
@@ -52,9 +59,13 @@ A machine package is just a folder, so one you received from someone else could 
 - Disks must be files inside the package. A package that points a disk at another file on your Mac, or uses `../` to escape its folder, has that disk removed.
 - A package that contains symbolic links isn't imported, and a machine whose package contains one won't start: a link could hand the guest any file on your Mac.
 - Installer media is always attached read-only. Imported machines lose any installer outside their own package, because it could name any file on your Mac.
-- Imported machines start without shared folders, port forwards, custom QEMU arguments, bridged networking or *Start when Orbit opens*.
+- Imported machines start without shared folders, port forwards, custom QEMU arguments, bridged networking, lab membership, an ssh key or *Start when Orbit opens*. An ssh account name that isn't a plain account name is dropped, so it can't be read as an ssh option.
 - Settings that reach QEMU's command line (the MAC address, the machine type) must have their expected form, so they can't carry extra options.
 - Snapshot data can only restore files inside its own package, and a snapshot containing a link is refused before anything is changed.
+
+### Privacy: what a VM can and can't do
+
+A virtual machine keeps the guest away from your Mac. It does not make you anonymous. Sites and networks the guest talks to see your public IP address unless the guest routes its traffic through Tor or a VPN, and accounts, browser fingerprints and habits inside the guest can identify you. Orbit provides isolation (NAT, host-only, labs, disconnected), a fresh MAC address per start, disposable sessions and no telemetry; anonymity on the network is the guest's job (Parrot's AnonSurf, Tor Browser, a VPN client) and has limits of its own. Use the security templates only on systems you are authorized to test.
 
 ### Disk images
 

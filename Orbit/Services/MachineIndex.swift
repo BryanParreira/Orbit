@@ -44,7 +44,7 @@ final class MachineIndex {
     private static func row(for vm: VMInstance) -> Row {
         let target = SSHAccess.target(engine: vm.config.engine, guestIP: vm.guestIPAddress, portForwards: vm.config.network.portForwards)
         return Row(id: vm.config.id.uuidString, name: vm.config.name, state: vm.state.label.replacingOccurrences(of: "…", with: "").lowercased(), ip: vm.guestIPAddress ?? "",
-                   user: vm.config.sshUser ?? "", keyPath: vm.config.sshKeyPath ?? "",
+                   user: vm.config.sshUser.flatMap { SSHAccess.isValidUser($0) ? $0 : nil } ?? "", keyPath: vm.config.sshKeyPath ?? "",
                    sshHost: target?.host ?? "", sshPort: target.map { String($0.port) } ?? "")
     }
 

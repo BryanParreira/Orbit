@@ -13,6 +13,14 @@ enum InstallerSource: Hashable {
     case microsoft(downloadPage: URL)
     /// Bring your own image.
     case custom
+    /// A ready-made machine the project publishes as a UTM package in a zip (Parrot on Apple
+    /// Silicon): downloaded, checked against the project's checksum, then imported like any UTM
+    /// machine. Nothing to install.
+    case appliance(ISOResolver)
+
+    var isAppliance: Bool {
+        if case .appliance = self { true } else { false }
+    }
 }
 
 struct OSTemplate: Identifiable, Hashable {
@@ -43,8 +51,10 @@ struct OSTemplate: Identifiable, Hashable {
                    symbol: "server.rack", defaultDiskGiB: 32, source: .resolver(.fedoraServer), recommendsRosetta: true),
         OSTemplate(id: "debian", name: "Debian", subtitle: "Stable netinst · ARM64", guestOS: .linux, engine: .apple, architecture: .arm64,
                    symbol: "tornado", defaultDiskGiB: 48, source: .resolver(.debianNetinst), recommendsRosetta: true),
-        OSTemplate(id: "kali", name: "Kali Linux", subtitle: "Security testing · ARM64", guestOS: .linux, engine: .apple, architecture: .arm64,
+        OSTemplate(id: "kali", name: "Kali Linux", subtitle: "Penetration testing · install to disk", guestOS: .linux, engine: .apple, architecture: .arm64,
                    symbol: "shield.lefthalf.filled", defaultDiskGiB: 64, source: .resolver(.kaliInstaller), recommendsRosetta: true),
+        OSTemplate(id: "kali-live", name: "Kali Live", subtitle: "Penetration testing · amnesic live session", guestOS: .linux, engine: .apple, architecture: .arm64,
+                   symbol: "shield.lefthalf.filled", defaultDiskGiB: 16, source: .resolver(.kaliLive), recommendsRosetta: true),
         OSTemplate(id: "rocky", name: "Rocky Linux", subtitle: "Enterprise · RHEL-compatible", guestOS: .linux, engine: .apple, architecture: .arm64,
                    symbol: "mountain.2", defaultDiskGiB: 32, source: .resolver(.rockyMinimal), recommendsRosetta: true),
         OSTemplate(id: "alma", name: "AlmaLinux", subtitle: "Enterprise · RHEL-compatible", guestOS: .linux, engine: .apple, architecture: .arm64,
@@ -69,12 +79,32 @@ struct OSTemplate: Identifiable, Hashable {
                    source: .microsoft(downloadPage: URL(string: "https://www.microsoft.com/en-us/software-download/windows11arm64")!)),
         OSTemplate(id: "freebsd", name: "FreeBSD", subtitle: "ARM64 · via QEMU + HVF", guestOS: .other, engine: .qemu, architecture: .arm64,
                    symbol: "ladybug", defaultDiskGiB: 32, source: .resolver(.freeBSD)),
+        OSTemplate(id: "parrot", name: "Parrot Security", subtitle: "Pentest & privacy · AnonSurf Tor routing", guestOS: .linux, engine: .qemu, architecture: .arm64,
+                   symbol: "bird.fill", defaultDiskGiB: 64, source: .appliance(.parrotSecurityUTM)),
         OSTemplate(id: "emulated", name: "Emulated PC", subtitle: "x86-64 · any OS, slower", guestOS: .other, engine: .qemu, architecture: .x86_64,
                    symbol: "cpu.fill", defaultDiskGiB: 64, source: .custom),
     ]
 
     static func template(id: String?) -> OSTemplate? {
         all.first { $0.id == id }
+    }
+
+    /// Systems built for security testing and privacy. Machines made from them start with
+    /// privacy-minded settings: a new MAC address each start, nothing shared with the Mac.
+    static let securityIDs: Set<String> = ["kali", "kali-live", "parrot"]
+
+    var isSecurityFocused: Bool { Self.securityIDs.contains(id) }
+
+    /// Plain words on what the system does and doesn't do for privacy, shown before creating it.
+    var privacyNote: String? {
+        switch id {
+        case "kali", "kali-live":
+            "Kali includes the tools, not anonymity: traffic leaves through this Mac's connection. For Tor, install it in the guest (sudo apt install tor torbrowser-launcher) or use a VPN client. Test only systems you're authorized to test."
+        case "parrot":
+            "Parrot's AnonSurf (Applications → Privacy) routes the guest's traffic through Tor. Tor hides your address from sites, not your activity from the sites themselves. Test only systems you're authorized to test."
+        default:
+            nil
+        }
     }
 
     /// What the first start of the installer looks like, when it could be mistaken for a problem.
@@ -92,6 +122,10 @@ struct OSTemplate: Identifiable, Hashable {
             "A live desktop. Log in as root with the password “voidlinux”, then run void-installer to install to the disk."
         case "windows-arm":
             "Orbit answers “Press any key to boot from CD” for you. Setup appears after about a minute."
+        case "kali-live":
+            "Choose “Live system” in the first menu. Nothing is kept after it shuts down unless you install to the disk. The live user is “kali” with the password “kali”."
+        case "parrot":
+            "A ready-made Parrot machine: no installer. Sign in with the account Parrot's download page lists for its virtual machines, then change the password (passwd)."
         default:
             nil
         }
@@ -110,6 +144,8 @@ enum ISOResolver: Hashable {
     case debianNetinst
     case alpineVirt
     case kaliInstaller
+    case kaliLive
+    case parrotSecurityUTM
     case rockyMinimal
     case almaMinimal
     case openSUSETumbleweed
@@ -189,6 +225,23 @@ enum ISOResolver: Hashable {
             if let iso = try await Self.links(at: dir, matching: #"^kali-linux-[\d.]+-installer-arm64\.iso$"#).max(by: Self.versionOrder) {
                 return Resolved(url: dir.appendingPathComponent(iso), version: Self.version(in: iso), checksumURL: dir.appendingPathComponent("SHA256SUMS"))
             }
+        case .kaliLive:
+            let dir = URL(string: "https://cdimage.kali.org/current/")!
+            if let iso = try await Self.links(at: dir, matching: #"^kali-linux-[\d.]+-live-arm64\.iso$"#).max(by: Self.versionOrder) {
+                return Resolved(url: dir.appendingPathComponent(iso), version: Self.version(in: iso), checksumURL: dir.appendingPathComponent("SHA256SUMS"))
+            }
+        case .parrotSecurityUTM:
+            // Parrot publishes Apple Silicon builds only as UTM packages; signed-hashes.txt lists
+            // their SHA-256 (it is also OpenPGP-signed, which Orbit doesn't check yet)
+            let root = URL(string: "https://deb.parrot.sh/parrot/iso/")!
+            let releases = try await Self.links(at: root, matching: #"^\d+(\.\d+)+/$"#).map { String($0.dropLast()) }
+                .sorted { $0.compare($1, options: .numeric) == .orderedDescending }
+            for release in releases.prefix(3) {
+                let dir = root.appendingPathComponent("\(release)/")
+                let name = "Parrot-security-\(release)_arm64.utm.zip"
+                guard let names = try? await Self.links(at: dir, matching: #"_arm64\.utm\.zip$"#), names.contains(name) else { continue }
+                return Resolved(url: dir.appendingPathComponent(name), version: release, checksumURL: dir.appendingPathComponent("signed-hashes.txt"))
+            }
         case .rockyMinimal, .almaMinimal:
             let isRocky = self == .rockyMinimal
             let root = URL(string: isRocky ? "https://download.rockylinux.org/pub/rocky/" : "https://repo.almalinux.org/almalinux/")!
@@ -207,7 +260,7 @@ enum ISOResolver: Hashable {
             let dir = URL(string: "https://download.opensuse.org/ports/aarch64/tumbleweed/iso/")!
             let current = dir.appendingPathComponent("openSUSE-Tumbleweed-NET-aarch64-Current.iso")
             let sums = current.appendingPathExtension("sha256")
-            let (data, _) = try await URLSession.shared.data(from: sums)
+            let (data, _) = try await URLSession.shared.data(from: sums, delegate: DownloadTask.RedirectPolicy())
             let text = String(decoding: data, as: UTF8.self)
             if let snapshot = text.firstMatch(of: /openSUSE-Tumbleweed-NET-aarch64-Snapshot(\d+)-Media\.iso/) {
                 return Resolved(url: dir.appendingPathComponent(String(snapshot.output.0)), version: String(snapshot.output.1), checksumURL: sums)
@@ -219,8 +272,8 @@ enum ISOResolver: Hashable {
                 let channel = URL(string: "https://channels.nixos.org/nixos-\(y).\(m)/latest-nixos-minimal-aarch64-linux.iso")!
                 var request = URLRequest(url: channel)
                 request.httpMethod = "HEAD"
-                guard let (_, response) = try? await URLSession.shared.data(for: request),
-                      let http = response as? HTTPURLResponse, http.statusCode == 200, let final = http.url else { continue }
+                guard let (_, response) = try? await URLSession.shared.data(for: request, delegate: DownloadTask.RedirectPolicy()),
+                      let http = response as? HTTPURLResponse, http.statusCode == 200, let final = http.url, final.scheme == "https" else { continue }
                 // the redirect target carries the exact version in its name
                 return Resolved(url: final, version: "\(y).\(m)", checksumURL: channel.appendingPathExtension("sha256"))
             }
@@ -241,7 +294,7 @@ enum ISOResolver: Hashable {
 
     /// `href` targets in an Apache/nginx directory index that match `pattern`.
     private static func links(at url: URL, matching pattern: String) async throws -> [String] {
-        let (data, response) = try await URLSession.shared.data(from: url)
+        let (data, response) = try await URLSession.shared.data(from: url, delegate: DownloadTask.RedirectPolicy())
         guard (response as? HTTPURLResponse)?.statusCode == 200, let html = String(data: data, encoding: .utf8) else {
             throw URLError(.badServerResponse)
         }
@@ -277,7 +330,7 @@ extension OSTemplate {
         case "windows-arm": "logo-windows"
         case "linux-custom": "logo-linux"
         case "ubuntu-server": "logo-ubuntu"
-        case "kali": "logo-kali"
+        case "kali", "kali-live": "logo-kali"
         case "rocky": "logo-rocky"
         case "alma": "logo-alma"
         case "opensuse": "logo-opensuse"

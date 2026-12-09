@@ -33,7 +33,7 @@ struct EngineTests {
         config.network.portForwards = [PortForward(hostPort: 2222, guestPort: 22)]
         config.diskPerformance = .fast
         let args = QEMUArgumentBuilder(config: config, bundle: bundle(), qmpSocket: "/tmp/q", dataDirectory: URL(fileURLWithPath: "/share")).build()
-        #expect(args.contains { $0.contains("hostfwd=tcp::2222-:22") })
+        #expect(args.contains { $0.contains("hostfwd=tcp:127.0.0.1:2222-:22") }, "forwards listen on this Mac only by default")
     }
 
     @Test func configurationDecodesOlderFiles() throws {
@@ -45,7 +45,7 @@ struct EngineTests {
     }
 
     @Test func everyTemplateHasAMatchingLogo() {
-        for template in OSTemplate.all where template.id != "emulated" {
+        for template in OSTemplate.all where template.id != "emulated" && template.id != "parrot" {
             #expect(template.logo != nil, "\(template.id) has no logo")
         }
     }

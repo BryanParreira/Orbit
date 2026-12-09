@@ -1,0 +1,117 @@
+name: Release
+
+# Builds, signs with the Developer ID certificate, notarizes with an App Store Connect API key,
+# staples, and (optionally) publishes a GitHub release. Run it from the Actions tab.
+#
+# Repository secrets it needs (Settings → Secrets and variables → Actions). None are ever
+# written to the repository; they exist only in the runner's temporary folder during the job.
+#   DEVELOPER_ID_P12_BASE64     Developer ID Application certificate + private key, exported as
+#                               .p12 from Keychain Access, then: base64 -i cert.p12 | pbcopy
+#   DEVELOPER_ID_P12_PASSWORD   the password chosen when exporting the .p12
+#   ASC_KEY_P8_BASE64           App Store Connect API key (.p8), base64-encoded
+#   ASC_KEY_ID                  the key's ID (10 characters, shown next to it in App Store Connect)
+#   ASC_ISSUER_ID               the issuer ID (a UUID at the top of the Keys page)
+#   SPARKLE_ED_PRIVATE_KEY      Sparkle EdDSA private key (generate_keys -x file, file contents)
+
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: "Version, e.g. 0.2.0"
+        required: true
+      beta:
+        description: "Publish as a beta (pre-release)"
+        type: boolean
+        default: false
+      publish:
+        description: "Publish to GitHub Releases (off: build, notarize and keep the DMG as an artifact)"
+        type: boolean
+        default: false
+
+permissions:
+  contents: write
+
+concurrency:
+  group: release
+  cancel-in-progress: false
+
+jobs:
+  release:
+    runs-on: macos-26
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install tools
+        run: brew install xcodegen create-dmg
+
+      - name: Check secrets
+        env:
+          P12: ${{ secrets.DEVELOPER_ID_P12_BASE64 }}
+          KEY: ${{ secrets.ASC_KEY_P8_BASE64 }}
+          KEY_ID: ${{ secrets.ASC_KEY_ID }}
+          ISSUER: ${{ secrets.ASC_ISSUER_ID }}
+          SPARKLE: ${{ secrets.SPARKLE_ED_PRIVATE_KEY }}
+        run: |
+          missing=()
+          [[ -n "$P12" ]] || missing+=(DEVELOPER_ID_P12_BASE64)
+          [[ -n "$KEY" ]] || missing+=(ASC_KEY_P8_BASE64)
+          [[ -n "$KEY_ID" ]] || missing+=(ASC_KEY_ID)
+          [[ -n "$ISSUER" ]] || missing+=(ASC_ISSUER_ID)
+          [[ -n "$SPARKLE" ]] || missing+=(SPARKLE_ED_PRIVATE_KEY)
+          if (( ${#missing[@]} )); then echo "::error::Missing repository secrets: ${missing[*]}"; exit 1; fi
+
+      - name: Install signing certificate and keys
+        env:
+          P12: ${{ secrets.DEVELOPER_ID_P12_BASE64 }}
+          P12_PASSWORD: ${{ secrets.DEVELOPER_ID_P12_PASSWORD }}
+          KEY: ${{ secrets.ASC_KEY_P8_BASE64 }}
+          KEY_ID: ${{ secrets.ASC_KEY_ID }}
+          SPARKLE: ${{ secrets.SPARKLE_ED_PRIVATE_KEY }}
+        run: |
+          set -euo pipefail
+          umask 077
+          keychain="$RUNNER_TEMP/signing.keychain-db"
+          keychain_password="$(uuidgen)"
+          security create-keychain -p "$keychain_password" "$keychain"
+          security set-keychain-settings -lut 3600 "$keychain"
+          security unlock-keychain -p "$keychain_password" "$keychain"
+          echo "$P12" | base64 --decode > "$RUNNER_TEMP/cert.p12"
+          security import "$RUNNER_TEMP/cert.p12" -k "$keychain" -P "$P12_PASSWORD" -T /usr/bin/codesign
+          rm -f "$RUNNER_TEMP/cert.p12"
+          security set-key-partition-list -S apple-tool:,apple: -s -k "$keychain_password" "$keychain" >/dev/null
+          security list-keychains -d user -s "$keychain" $(security list-keychains -d user | tr -d '"')
+          echo "$KEY" | base64 --decode > "$RUNNER_TEMP/AuthKey_$KEY_ID.p8"
+          printf '%s' "$SPARKLE" > "$RUNNER_TEMP/sparkle.key"
+          echo "ORBIT_ASC_KEY_PATH=$RUNNER_TEMP/AuthKey_$KEY_ID.p8" >> "$GITHUB_ENV"
+          echo "ORBIT_SPARKLE_KEY_FILE=$RUNNER_TEMP/sparkle.key" >> "$GITHUB_ENV"
+
+      - name: Build, sign, notarize and staple
+        env:
+          ORBIT_ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
+          ORBIT_ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
+          ORBIT_REQUIRE_API_KEY: "1"
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ inputs.version }}
+          BETA: ${{ inputs.beta }}
+          PUBLISH: ${{ inputs.publish }}
+        run: |
+          set -euo pipefail
+          args=("$VERSION" --plain-dmg)
+          [[ "$BETA" == true ]] && args+=(--beta)
+          [[ "$PUBLISH" == true ]] || args+=(--no-publish)
+          Scripts/release.sh "${args[@]}"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Orbit-${{ inputs.version }}
+          path: |
+            build/release/${{ inputs.version }}/Orbit-${{ inputs.version }}.dmg
+            build/release/${{ inputs.version }}/appcast.xml
+          if-no-files-found: error
+
+      - name: Remove signing material
+        if: always()
+        run: |
+          security delete-keychain "$RUNNER_TEMP/signing.keychain-db" 2>/dev/null || true
+          rm -f "$RUNNER_TEMP"/AuthKey_*.p8 "$RUNNER_TEMP/sparkle.key"

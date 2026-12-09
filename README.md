@@ -70,7 +70,9 @@ Choose a system, review the settings Orbit picked, and click **Create**.
 
 | Native · Apple Virtualization | Compatibility · QEMU |
 |---|---|
-| macOS · Ubuntu · Ubuntu Server · Fedora · Debian · **Kali Linux** · Rocky Linux · AlmaLinux · openSUSE Tumbleweed · NixOS · Alpine · any ARM64 Linux ISO | Windows 11 on ARM · FreeBSD · any x86-64 system (emulated) |
+| macOS · Ubuntu · Ubuntu Server · Fedora · Debian · **Kali Linux** · **Kali Live** · Rocky Linux · AlmaLinux · openSUSE Tumbleweed · NixOS · Alpine · any ARM64 Linux ISO | Windows 11 on ARM · FreeBSD · **Parrot Security** (ready-made) · any x86-64 system (emulated) |
+
+**Security & privacy templates** (Kali, Kali Live, Parrot Security) are for authorized testing. They start with a new MAC address on every start and nothing shared with the Mac. **Labs** run machines together on a private network with no internet, and **Containers** runs Linux containers with Apple's [container](https://github.com/apple/container) tool. A VM isolates; it doesn't anonymize: see [SECURITY.md](SECURITY.md#privacy-what-a-vm-can-and-cant-do).
 
 ---
 
@@ -219,7 +221,9 @@ It archives a Release build, signs it with your Developer ID (hardened runtime, 
 
 1. **Developer ID certificate.** A *Developer ID Application* certificate for team `5PNLAR99PK` in your login Keychain (already installed on this Mac).
 
-2. **Notarization credentials.** Create an app-specific password at [account.apple.com](https://account.apple.com), then store it once:
+2. **Notarization credentials.** Preferred: an **App Store Connect API key** (App Store Connect → Users and Access → Integrations → Team Keys, role Developer). Either set `ORBIT_ASC_KEY_PATH`, `ORBIT_ASC_KEY_ID` and `ORBIT_ASC_ISSUER_ID`, or put the key at `~/.appstoreconnect/private_keys/AuthKey_<KEY_ID>.p8` and the issuer ID in `~/.appstoreconnect/issuer_id`. Set `ORBIT_REQUIRE_API_KEY=1` to refuse the fallback below. For CI, the **Release** workflow (Actions tab) does the same with repository secrets; the list is at the top of `.github/workflows/release.yml`. Never commit the `.p8` file.
+
+   Fallback: an app-specific password at [account.apple.com](https://account.apple.com), stored once:
 
    ```sh
    xcrun notarytool store-credentials orbit-notary \

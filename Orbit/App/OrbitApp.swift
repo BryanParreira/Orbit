@@ -92,6 +92,8 @@ final class AppRouter {
     static let shared = AppRouter()
     /// Sidebar selection for the "All Machines" gallery.
     static let galleryID = UUID(uuidString: "00000000-0000-0000-0000-00000000A11A")!
+    /// Sidebar selection for Containers (Apple's container tool).
+    static let containersID = UUID(uuidString: "00000000-0000-0000-0000-0000000C0A7A")!
 
     var selection: UUID? = AppRouter.galleryID
     var isShowingWizard = false
