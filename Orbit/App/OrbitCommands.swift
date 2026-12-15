@@ -25,7 +25,11 @@ struct OrbitCommands: Commands {
             Link("Privacy and Security", destination: HelpLinks.security)
             Link("Privacy Policy", destination: HelpLinks.privacy)
             Link("Terms of Use", destination: HelpLinks.terms)
-            Link("Release Notes", destination: HelpLinks.releases)
+            Button("Release Notes") {
+                router.releaseNotesVersion = nil
+                router.isShowingReleaseNotes = true
+                router.showLibrary()
+            }
             Button("Export Diagnostics…") { Diagnostics.export(library: .shared) }
             Link("Report a Problem…", destination: HelpLinks.issues)
         }

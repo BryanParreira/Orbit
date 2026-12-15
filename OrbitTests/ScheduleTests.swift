@@ -55,3 +55,28 @@ struct ScheduleTests {
         #expect(old.schedule.isEmpty)
     }
 }
+
+struct ReleaseNotesTests {
+    @Test func versionsCompareByNumber() {
+        #expect(ReleaseNotes.compare("0.1.10", "0.1.9") == .orderedDescending)
+        #expect(ReleaseNotes.compare("0.2", "0.2.0") == .orderedSame)
+        #expect(ReleaseNotes.compare("0.1.2", "0.1.12") == .orderedAscending)
+        #expect(ReleaseNotes.isVersion("0.1.13") && !ReleaseNotes.isVersion("PRIVACY") && !ReleaseNotes.isVersion("../0.1"))
+    }
+
+    @Test func announcesOnlyAnUpdateThatHasNotes() {
+        let notes = [ReleaseNotes.Entry(version: "0.1.13", markdown: "# x")]
+        #expect(ReleaseNotes.versionToAnnounce(current: "0.1.13", lastSeen: nil, available: notes) == nil, "a first launch has nothing to compare with")
+        #expect(ReleaseNotes.versionToAnnounce(current: "0.1.13", lastSeen: "0.1.12", available: notes) == "0.1.13")
+        #expect(ReleaseNotes.versionToAnnounce(current: "0.1.13", lastSeen: "0.1.13", available: notes) == nil)
+        #expect(ReleaseNotes.versionToAnnounce(current: "0.1.14", lastSeen: "0.1.13", available: notes) == nil, "no notes for this version")
+    }
+
+    @Test func shippedNotesIncludeEveryVersionFileAndNewestFirst() throws {
+        let all = ReleaseNotes.all()
+        #expect(!all.isEmpty, "release notes are bundled")
+        #expect(all.first?.version == "0.1.13")
+        let versions = all.map(\.version)
+        #expect(versions == versions.sorted { ReleaseNotes.compare($0, $1) == .orderedDescending })
+    }
+}

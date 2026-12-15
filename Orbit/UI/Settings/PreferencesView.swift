@@ -334,6 +334,7 @@ private struct UpdatePreferences: View {
 
 private struct AboutPreferences: View {
     @State private var legal: LegalDocument?
+    @State private var isShowingNotes = false
 
     var body: some View {
         VStack(spacing: 12) {
@@ -354,6 +355,7 @@ private struct AboutPreferences: View {
                 ForEach(LegalDocument.allCases) { document in
                     Button(document.title) { legal = document }
                 }
+                Button("Release Notes") { isShowingNotes = true }
                 Link("Security", destination: HelpLinks.security)
             }
             .buttonStyle(.link)
@@ -361,6 +363,7 @@ private struct AboutPreferences: View {
             .padding(.top, 6)
         }
         .sheet(item: $legal) { LegalSheet(selection: $0) }
+        .sheet(isPresented: $isShowingNotes) { ReleaseNotesView() }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
     }
 }

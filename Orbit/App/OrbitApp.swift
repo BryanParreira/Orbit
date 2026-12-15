@@ -99,6 +99,9 @@ final class AppRouter {
     var isShowingWizard = false
     var isShowingImporter = false
     var isShowingInspector = false
+    /// The release notes sheet; `releaseNotesVersion` limits it to one version (after an update).
+    var isShowingReleaseNotes = false
+    var releaseNotesVersion: String?
     /// File (installer or disk) preselected when the wizard opens, e.g. after a drop.
     var pendingFile: URL?
     var pendingTemplateID: String?

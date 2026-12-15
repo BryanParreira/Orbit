@@ -45,6 +45,10 @@ targets:
         buildPhase: resources
       - path: NOTICE
         buildPhase: resources
+      # release notes, read in the app (Help → Release Notes, and after an update)
+      - path: docs/releases
+        type: folder
+        buildPhase: resources
       # the `orbit` command-line tool, installed from Settings → General
       - path: Scripts/orbit
         buildPhase: resources

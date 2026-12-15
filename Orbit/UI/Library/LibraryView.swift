@@ -57,6 +57,19 @@ struct LibraryView: View {
                     router.pendingTemplateID = nil
                 }
         }
+        .sheet(isPresented: $router.isShowingReleaseNotes, onDismiss: { router.releaseNotesVersion = nil }) {
+            ReleaseNotesView(highlighting: router.releaseNotesVersion)
+        }
+        .task {
+            let current = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? ""
+            let lastSeen = UserDefaults.standard.string(forKey: ReleaseNotes.lastSeenKey)
+            if let version = ReleaseNotes.versionToAnnounce(current: current, lastSeen: lastSeen, available: ReleaseNotes.all()),
+               !OrbitApp.skipsLegalPrompt {
+                router.releaseNotesVersion = version
+                router.isShowingReleaseNotes = true
+            }
+            if !current.isEmpty { UserDefaults.standard.set(current, forKey: ReleaseNotes.lastSeenKey) }
+        }
         .sheet(item: $router.deleting) { vm in
             DeleteMachineSheet(vm: vm)
                 .environment(library)

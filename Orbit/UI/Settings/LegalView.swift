@@ -32,7 +32,7 @@ enum LegalDocument: String, CaseIterable, Identifiable {
 }
 
 /// Reads Markdown headings, lists and paragraphs; enough for the bundled documents.
-private struct DocumentText: View {
+struct DocumentText: View {
     let markdown: String
 
     private enum Block: Identifiable {
