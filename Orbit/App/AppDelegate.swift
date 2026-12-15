@@ -9,6 +9,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             MachineIndex.shared.start(library: .shared)
             GlobalHotkeys.shared.perform = { HotkeyActions.perform($0) }
             GlobalHotkeys.shared.start()
+            #if DEBUG
+            if UserDefaults.standard.string(forKey: "OrbitSelfTest") == nil { MachineScheduler.shared.start() }
+            #else
+            MachineScheduler.shared.start()
+            #endif
         }
     }
 

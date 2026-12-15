@@ -597,6 +597,7 @@ private struct AdvancedSection: View {
                 Text("Taken as the machine starts. The newest \(AutomaticSnapshots.keep) are kept; each is an instant APFS clone.")
             }
             BackupControls(vm: vm, config: $config)
+            ScheduleControls(config: $config)
             Toggle("Boot from installer first", isOn: $config.bootFromInstaller)
                 .disabled(config.installerMedia == nil)
             if config.engine == .qemu {
@@ -707,4 +708,59 @@ private struct BackupControls: View {
     }
 
     private func refresh() { backups = library.backups(of: vm) }
+}
+
+/// Times of day when the machine starts, suspends, shuts down or takes a snapshot.
+private struct ScheduleControls: View {
+    @Binding var config: VMConfiguration
+
+    var body: some View {
+        LabeledContent {
+            Button("Add", systemImage: "plus") { config.schedule.append(ScheduleEntry()) }
+                .buttonStyle(.borderless)
+        } label: {
+            Text("Schedule")
+            Text("While Orbit is open. A time that passes while the Mac is asleep is skipped. Machines that ask for Touch ID are never started this way.")
+        }
+        ForEach($config.schedule) { $entry in
+            VStack(alignment: .leading, spacing: 6) {
+                HStack {
+                    Picker("Action", selection: $entry.action) {
+                        ForEach(ScheduleEntry.Action.allCases) { Text($0.displayName).tag($0) }
+                    }
+                    .labelsHidden()
+                    .fixedSize()
+                    Text("at")
+                    DatePicker("Time", selection: timeBinding($entry), displayedComponents: .hourAndMinute)
+                        .labelsHidden()
+                    Spacer()
+                    Button("Remove", systemImage: "minus.circle") { config.schedule.removeAll { $0.id == entry.id } }
+                        .labelStyle(.iconOnly)
+                        .buttonStyle(.borderless)
+                }
+                HStack(spacing: 4) {
+                    ForEach(1...7, id: \.self) { day in
+                        Toggle(Calendar.current.veryShortWeekdaySymbols[day - 1], isOn: Binding(
+                            get: { entry.weekdays.contains(day) },
+                            set: { on in if on { entry.weekdays.insert(day) } else { entry.weekdays.remove(day) } }))
+                            .toggleStyle(.button)
+                            .controlSize(.small)
+                    }
+                    if entry.weekdays.isEmpty {
+                        Text("Pick at least one day").font(.caption).foregroundStyle(.secondary)
+                    }
+                }
+            }
+            .padding(.vertical, 2)
+        }
+    }
+
+    private func timeBinding(_ entry: Binding<ScheduleEntry>) -> Binding<Date> {
+        Binding(
+            get: { Calendar.current.date(bySettingHour: entry.wrappedValue.hour, minute: entry.wrappedValue.minute, second: 0, of: .now) ?? .now },
+            set: {
+                entry.wrappedValue.hour = Calendar.current.component(.hour, from: $0)
+                entry.wrappedValue.minute = Calendar.current.component(.minute, from: $0)
+            })
+    }
 }

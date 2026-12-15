@@ -353,6 +353,8 @@ struct VMConfiguration: Codable, Identifiable, Hashable {
     var backupSchedule: AutomaticSnapshots = .off
     var backupFolder: String?
     var lastBackupAt: Date?
+    /// Things the machine does by itself at a time of day.
+    var schedule: [ScheduleEntry] = []
 
     var createdAt = Date()
     var lastRunAt: Date?
@@ -414,6 +416,7 @@ extension VMConfiguration {
         backupSchedule = (try? c.decodeIfPresent(AutomaticSnapshots.self, forKey: .backupSchedule)) ?? .off
         backupFolder = try c.decodeIfPresent(String.self, forKey: .backupFolder)
         lastBackupAt = try c.decodeIfPresent(Date.self, forKey: .lastBackupAt)
+        schedule = (try? c.decodeIfPresent([ScheduleEntry].self, forKey: .schedule)) ?? []
         createdAt = try c.decodeIfPresent(Date.self, forKey: .createdAt) ?? Date()
         lastRunAt = try c.decodeIfPresent(Date.self, forKey: .lastRunAt)
     }
