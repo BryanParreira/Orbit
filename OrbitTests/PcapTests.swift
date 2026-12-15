@@ -159,3 +159,12 @@ final class LabCaptureTests {
         #expect(base.config.network.labRole == nil)
     }
 }
+
+struct ContainerLogTests {
+    @Test func logArgumentsAreBoundedAndNeverReadAsOptions() {
+        #expect(ContainerService.logArguments(id: "web", lines: 100, boot: false) == ["logs", "-n", "100", "web"])
+        #expect(ContainerService.logArguments(id: "web", lines: 99999, boot: true) == ["logs", "--boot", "-n", "5000", "web"])
+        #expect(ContainerService.logArguments(id: "--follow", lines: 10, boot: false) == nil)
+        #expect(ContainerService.logArguments(id: "a b", lines: 10, boot: false) == nil)
+    }
+}

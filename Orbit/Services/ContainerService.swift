@@ -124,6 +124,21 @@ final class ContainerService {
         await perform(["delete", "--force", container.id])
     }
 
+    /// Arguments for `container logs`: the last `lines` lines of one container, or of its boot log.
+    nonisolated static func logArguments(id: String, lines: Int, boot: Bool) -> [String]? {
+        guard isValidName(id) else { return nil }
+        return ["logs"] + (boot ? ["--boot"] : []) + ["-n", "\(min(max(lines, 1), 5000))", id]
+    }
+
+    /// The end of a container's output, for the log viewer. Capped, so a chatty container
+    /// can't fill memory.
+    func logs(for container: Container, lines: Int = 500, boot: Bool = false) async throws -> String {
+        guard let binary else { throw Failure.notInstalled }
+        guard let args = Self.logArguments(id: container.id, lines: lines, boot: boot) else { throw Failure.invalidName }
+        let output = try await Self.run(binary, args)
+        return output.count > 400_000 ? String(output.suffix(400_000)) : output
+    }
+
     /// A shell inside the container, in Terminal (a .command file: no automation permission).
     func openShell(_ container: Container) throws {
         guard let binary else { throw Failure.notInstalled }

@@ -121,6 +121,7 @@ struct ContainersView: View {
 private struct ContainerRow: View {
     let container: ContainerService.Container
     let service: ContainerService
+    @State private var isShowingLogs = false
 
     var body: some View {
         HStack(spacing: 12) {
@@ -131,6 +132,7 @@ private struct ContainerRow: View {
                     .font(.caption).foregroundStyle(.secondary).lineLimit(1)
             }
             Spacer()
+            Button("Logs", systemImage: "text.alignleft") { isShowingLogs = true }
             if container.isRunning {
                 Button("Open Shell", systemImage: "terminal") {
                     do { try service.openShell(container) } catch { LibraryDropHandler.presentError(error) }
@@ -144,5 +146,71 @@ private struct ContainerRow: View {
         .labelStyle(.iconOnly)
         .buttonStyle(.borderless)
         .padding(.vertical, 8)
+        .sheet(isPresented: $isShowingLogs) { ContainerLogsView(container: container, service: service) }
+    }
+}
+
+/// A container's recent output, refreshed while the sheet is open.
+private struct ContainerLogsView: View {
+    let container: ContainerService.Container
+    let service: ContainerService
+    @Environment(\.dismiss) private var dismiss
+    @State private var text = ""
+    @State private var error: String?
+    @State private var follows = true
+    @State private var showsBoot = false
+
+    var body: some View {
+        VStack(spacing: 0) {
+            HStack {
+                Text("Logs · \(container.id)").font(.headline)
+                Spacer()
+                Picker("Log", selection: $showsBoot) {
+                    Text("Output").tag(false)
+                    Text("Boot").tag(true)
+                }
+                .pickerStyle(.segmented)
+                .labelsHidden()
+                .frame(width: 150)
+                Toggle("Follow", isOn: $follows).toggleStyle(.checkbox)
+                Button("Copy", systemImage: "doc.on.doc") {
+                    NSPasteboard.general.clearContents()
+                    NSPasteboard.general.setString(text, forType: .string)
+                }
+                .labelStyle(.iconOnly)
+                Button("Done") { dismiss() }.keyboardShortcut(.cancelAction)
+            }
+            .padding(12)
+            Divider()
+            ScrollViewReader { proxy in
+                ScrollView {
+                    Text(error ?? (text.isEmpty ? "No output yet." : text))
+                        .font(.system(.caption, design: .monospaced))
+                        .foregroundStyle(error == nil && !text.isEmpty ? .primary : .secondary)
+                        .textSelection(.enabled)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .padding(12)
+                    Color.clear.frame(height: 1).id("end")
+                }
+                .onChange(of: text) { if follows { proxy.scrollTo("end") } }
+            }
+        }
+        .frame(minWidth: 720, minHeight: 440)
+        .task(id: showsBoot) {
+            while !Task.isCancelled {
+                await load()
+                try? await Task.sleep(for: .seconds(2))
+                while !follows && !Task.isCancelled { try? await Task.sleep(for: .milliseconds(300)) }
+            }
+        }
+    }
+
+    private func load() async {
+        do {
+            text = try await service.logs(for: container, boot: showsBoot)
+            error = nil
+        } catch {
+            self.error = error.localizedDescription
+        }
     }
 }
