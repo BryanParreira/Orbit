@@ -1,6 +1,6 @@
 import SwiftUI
 
-/// Make a lab: blank, or from a template with a machine chosen for each role.
+/// Make a lab: pick a layout from the cards, then give each role a machine.
 struct NewLabSheet: View {
     @Environment(VMLibrary.self) private var library
     @Environment(\.dismiss) private var dismiss
@@ -12,65 +12,121 @@ struct NewLabSheet: View {
     @State private var isCreating = false
     @State private var error: String?
 
+    private let columns = [GridItem(.adaptive(minimum: 190), spacing: 12)]
+
     var body: some View {
-        VStack(alignment: .leading, spacing: 16) {
-            Text("New Lab").font(.title2.weight(.semibold))
-            TextField("Name", text: $name, prompt: Text(template?.name ?? "Lab"))
-            Picker("Layout", selection: $template) {
-                Text("Blank").tag(LabTemplate?.none)
-                ForEach(LabTemplate.all) { template in
-                    Label(template.name, systemImage: template.symbol).tag(Optional(template))
-                }
-            }
-            if let template {
-                Text(template.summary).font(.callout).foregroundStyle(.secondary)
-                VStack(spacing: 0) {
-                    ForEach(template.roles, id: \.name) { role in
-                        roleRow(role)
-                        if role != template.roles.last { Divider() }
+        VStack(spacing: 0) {
+            ScrollView {
+                VStack(alignment: .leading, spacing: 22) {
+                    VStack(alignment: .leading, spacing: 4) {
+                        Text("New Lab").font(.title.weight(.semibold))
+                        Text("Machines in a lab share a private network of their own.")
+                            .foregroundStyle(.secondary)
+                    }
+                    section("Layout") {
+                        LazyVGrid(columns: columns, spacing: 12) {
+                            LayoutCard(title: "Blank", summary: "Start empty and add machines yourself.",
+                                       symbol: "square.dashed", roles: [], isSelected: template == nil) { select(nil) }
+                            ForEach(LabTemplate.all) { option in
+                                LayoutCard(title: option.name, summary: option.summary, symbol: option.symbol,
+                                           roles: option.roles.map(\.name), isSelected: template == option) { select(option) }
+                            }
+                        }
+                    }
+                    if let template {
+                        section("Machines") {
+                            VStack(spacing: 10) {
+                                ForEach(template.roles, id: \.name) { role in roleRow(role) }
+                            }
+                            Label("A clone is an instant copy that joins the lab, so the original stays as it is. Each machine has one network card, so a layout is one flat network.",
+                                  systemImage: "info.circle")
+                                .font(.caption)
+                                .foregroundStyle(.secondary)
+                        }
+                    }
+                    section("Name") {
+                        TextField("Name", text: $name, prompt: Text(template?.name ?? "Lab"))
+                            .textFieldStyle(.roundedBorder)
+                    }
+                    if let error {
+                        Label(error, systemImage: "exclamationmark.triangle").font(.callout).foregroundStyle(.red)
                     }
                 }
-                .padding(.horizontal, 12)
-                .background(.quaternary.opacity(0.4), in: .rect(cornerRadius: 12))
-                Text("A cloned machine is an instant copy that joins the lab; the original stays as it is. Machines in a lab have one network card each, so a layout is one flat network.")
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
+                .padding(24)
             }
-            if let error {
-                Label(error, systemImage: "exclamationmark.triangle").font(.callout).foregroundStyle(.red)
-            }
+            Divider()
             HStack {
+                if let template {
+                    let filled = template.roles.filter { choices[$0.name] != nil }.count
+                    Text("\(filled) of \(template.roles.count) roles filled").font(.callout).foregroundStyle(.secondary)
+                }
                 Spacer()
-                Button("Cancel", role: .cancel) { dismiss() }
-                    .keyboardShortcut(.cancelAction)
+                Button("Cancel", role: .cancel) { dismiss() }.keyboardShortcut(.cancelAction)
                 Button(isCreating ? "Creating…" : "Create Lab") { create() }
                     .keyboardShortcut(.defaultAction)
                     .buttonStyle(.borderedProminent)
                     .disabled(isCreating)
             }
+            .padding(16)
         }
-        .padding(24)
-        .frame(width: 520)
+        .frame(width: 680, height: 620)
+    }
+
+    private func section<Content: View>(_ title: String, @ViewBuilder content: () -> Content) -> some View {
+        VStack(alignment: .leading, spacing: 10) {
+            Text(title).font(.headline)
+            content()
+        }
+    }
+
+    private func select(_ option: LabTemplate?) {
+        withAnimation(.snappy) {
+            template = option
+            choices = [:]
+        }
     }
 
     private func roleRow(_ role: LabTemplate.Role) -> some View {
-        HStack(alignment: .firstTextBaseline, spacing: 12) {
+        let chosen = choices[role.name].flatMap { id in library.vms.first { $0.id == id } }
+        return HStack(spacing: 12) {
+            Group {
+                if let chosen {
+                    OSArtwork(config: chosen.config, size: 34)
+                } else {
+                    Image(systemName: "plus.dashed").font(.title3).foregroundStyle(.tertiary)
+                }
+            }
+            .frame(width: 40, height: 40)
             VStack(alignment: .leading, spacing: 2) {
-                Text(role.name).font(.body.weight(.medium))
-                Text(role.suggestion).font(.caption).foregroundStyle(.secondary)
+                Text(role.name).font(.body.weight(.semibold))
+                Text(chosen == nil ? role.suggestion : role.purpose)
+                    .font(.caption).foregroundStyle(.secondary).lineLimit(1)
             }
             Spacer()
-            Picker("Machine", selection: Binding(get: { choices[role.name] }, set: { choices[role.name] = $0 })) {
-                Text("Choose Later").tag(UUID?.none)
-                ForEach(library.vms) { vm in Text(vm.config.name).tag(Optional(vm.id)) }
+            if chosen != nil {
+                Picker("Join as", selection: Binding(get: { clones[role.name] ?? true }, set: { clones[role.name] = $0 })) {
+                    Text("Clone").tag(true)
+                    Text("Use").tag(false)
+                }
+                .pickerStyle(.segmented)
+                .labelsHidden()
+                .frame(width: 100)
+                .help("Clone: a copy joins the lab. Use: the machine itself joins.")
             }
-            .labelsHidden()
-            .frame(width: 190)
-            Toggle("Clone", isOn: Binding(get: { clones[role.name] ?? true }, set: { clones[role.name] = $0 }))
-                .toggleStyle(.checkbox)
-                .disabled(choices[role.name] == nil)
+            Menu {
+                Button("Choose Later") { choices[role.name] = nil }
+                Divider()
+                ForEach(library.vms) { vm in
+                    Button(vm.config.name) { choices[role.name] = vm.id }
+                }
+            } label: {
+                Text(chosen?.config.name ?? "Choose Machine…").lineLimit(1).frame(width: 150, alignment: .leading)
+            }
+            .menuStyle(.button)
+            .fixedSize()
         }
-        .padding(.vertical, 8)
+        .padding(12)
+        .surface()
     }
 
     private func create() {
@@ -79,8 +135,8 @@ struct NewLabSheet: View {
         Task {
             defer { isCreating = false }
             do {
-                var sources: [String: LabTemplate.Source] = [:]
                 if let template {
+                    var sources: [String: LabTemplate.Source] = [:]
                     for role in template.roles {
                         guard let id = choices[role.name], let vm = library.vms.first(where: { $0.id == id }) else { continue }
                         sources[role.name] = (clones[role.name] ?? true) ? .clone(of: vm) : .existing(vm)
@@ -95,5 +151,52 @@ struct NewLabSheet: View {
                 self.error = error.localizedDescription
             }
         }
+    }
+}
+
+/// One layout in the grid: icon, name, what it is for, and the roles it holds.
+private struct LayoutCard: View {
+    let title: String
+    let summary: String
+    let symbol: String
+    let roles: [String]
+    let isSelected: Bool
+    let action: () -> Void
+    @State private var hovering = false
+
+    var body: some View {
+        Button(action: action) {
+            VStack(alignment: .leading, spacing: 8) {
+                HStack {
+                    Image(systemName: symbol).font(.title2).frame(width: 30, height: 30)
+                    Spacer()
+                    if isSelected {
+                        Image(systemName: "checkmark.circle.fill").foregroundStyle(Color.accentColor)
+                    }
+                }
+                Text(title).font(.callout.weight(.semibold)).lineLimit(1)
+                Text(summary).font(.caption).foregroundStyle(.secondary).lineLimit(3, reservesSpace: true)
+                if !roles.isEmpty {
+                    HStack(spacing: 4) {
+                        ForEach(roles.prefix(3), id: \.self) { role in
+                            Text(role).font(.caption2).padding(.horizontal, 6).padding(.vertical, 2)
+                                .background(.quaternary, in: .capsule).lineLimit(1)
+                        }
+                    }
+                }
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .padding(14)
+            .surface(hovering: hovering)
+            .overlay {
+                if isSelected {
+                    RoundedRectangle(cornerRadius: Theme.cardRadius, style: .continuous).strokeBorder(Color.accentColor, lineWidth: 2)
+                }
+            }
+            .contentShape(.rect)
+        }
+        .buttonStyle(.plain)
+        .onHover { hovering = $0 }
+        .accessibilityAddTraits(isSelected ? .isSelected : [])
     }
 }
