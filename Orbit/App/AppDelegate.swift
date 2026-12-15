@@ -7,6 +7,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             AppUpdater.shared.start()
             startMachinesThatStartWithOrbit()
             MachineIndex.shared.start(library: .shared)
+            GlobalHotkeys.shared.perform = { HotkeyActions.perform($0) }
+            GlobalHotkeys.shared.start()
         }
     }
 

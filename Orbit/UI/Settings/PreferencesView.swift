@@ -42,6 +42,15 @@ private struct GeneralPreferences: View {
                         .foregroundStyle(.secondary)
                 }
             }
+            Section {
+                ForEach(HotkeyAction.allCases) { action in
+                    LabeledContent(action.title) { HotkeyRecorder(action: action) }
+                }
+            } header: {
+                Text("Global Shortcuts")
+            } footer: {
+                Text("Work from any app. A shortcut needs ⌘, ⌃ or ⌥. Press Escape to cancel recording.")
+            }
             Section("Behavior") {
                 Toggle("Show Orbit in the menu bar", isOn: $showMenuBarExtra)
                 Toggle("Send system shortcuts (⌘Tab, ⌘Space) to guests", isOn: $captureSystemKeys)
