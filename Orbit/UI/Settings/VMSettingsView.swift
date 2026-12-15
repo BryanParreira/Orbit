@@ -227,11 +227,32 @@ private struct DisplaySection: View {
 
 private struct StorageSection: View {
     let vm: VMInstance
+
+    private func compact(_ disk: DiskConfiguration) {
+        let url = vm.bundle.diskURL(for: disk)
+        vm.installStatus = "Compacting…"
+        Task {
+            defer {
+                vm.installStatus = nil
+                vm.refreshFileState()
+            }
+            do {
+                let result = try await DiskCompactor.compact(url)
+                compactResult = result.reclaimed > 0
+                    ? "Gave back \(result.reclaimed.formattedBytes). The disk now uses \(result.after.formattedBytes)."
+                    : "Nothing to give back: the disk holds no blocks of zeros."
+            } catch {
+                vm.report(error)
+            }
+        }
+    }
     @State private var resizing: DiskConfiguration?
     @State private var newSize = 64
     @State private var isPickingInstaller = false
     @State private var isPickingDisk = false
     @State private var confirmRemove: DiskConfiguration?
+    @State private var compacting: DiskConfiguration?
+    @State private var compactResult: String?
 
     var body: some View {
         @Bindable var vm = vm
@@ -248,6 +269,9 @@ private struct StorageSection: View {
                         .disabled(vm.state.isActive || !vm.snapshots.isEmpty || vm.hasSavedState)
                         .help(!vm.snapshots.isEmpty ? "Delete snapshots before resizing"
                               : vm.hasSavedState ? "Start and shut down the machine (or discard its saved state) before resizing" : "Grow the disk")
+                        Button("Compact…") { compacting = disk }
+                            .disabled(vm.state.isActive || vm.installStatus != nil)
+                            .help("Give back space the guest no longer uses")
                         if vm.config.disks.filter({ !$0.isRemovable }).count > 1 {
                             Button {
                                 confirmRemove = disk
@@ -292,6 +316,16 @@ private struct StorageSection: View {
         }
         .fileImporter(isPresented: $isPickingDisk, allowedContentTypes: FileInspector.openPanelTypes) { result in
             if case .success(let url) = result { Task { await vm.importDisk(url) } }
+        }
+        .confirmationDialog("Compact this disk?", isPresented: Binding(get: { compacting != nil }, set: { if !$0 { compacting = nil } }), presenting: compacting) { disk in
+            Button("Compact") { compact(disk) }
+        } message: { _ in
+            Text("Orbit rewrites the disk without the blocks that hold only zeros, then swaps it in. It needs room for a second copy while it works and can take a few minutes. Zero the guest's free space first to get back the most.")
+        }
+        .alert("Disk Compacted", isPresented: Binding(get: { compactResult != nil }, set: { if !$0 { compactResult = nil } })) {
+            Button("OK", role: .cancel) {}
+        } message: {
+            Text(compactResult ?? "")
         }
         .confirmationDialog("Remove this disk?", isPresented: Binding(get: { confirmRemove != nil }, set: { if !$0 { confirmRemove = nil } }), presenting: confirmRemove) { disk in
             Button("Move to Trash", role: .destructive) { vm.removeDisk(disk) }
