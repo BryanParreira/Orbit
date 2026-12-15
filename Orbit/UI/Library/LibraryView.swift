@@ -132,6 +132,14 @@ enum LibraryDropHandler {
             } catch {
                 presentError(error)
             }
+        case .orbitArchive:
+            do {
+                let vm = try await library.importArchive(at: url)
+                router.selection = vm.id
+                router.showLibrary()
+            } catch {
+                presentError(error)
+            }
         case .ipsw, .iso, .diskImage:
             router.pendingFile = url
             router.pendingTemplateID = nil

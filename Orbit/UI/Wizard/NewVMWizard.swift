@@ -111,7 +111,7 @@ struct NewVMWizard: View {
             return draft
         case .unsupported(let reason):
             throw VMError.invalidConfiguration(reason)
-        case .orbitPackage, .utmPackage:
+        case .orbitPackage, .utmPackage, .orbitArchive:
             throw VMError.invalidConfiguration("“\(url.lastPathComponent)” is a virtual machine. Use File → Import to add it.")
         }
     }

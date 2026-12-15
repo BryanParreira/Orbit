@@ -129,6 +129,37 @@ final class BackupAndOrganizationTests {
         #expect(SnapshotStore.list(for: clone.bundle).isEmpty, "a clone starts with no snapshots")
     }
 
+    @Test func machineExportsToOneFileAndComesBack() async throws {
+        let home = try makeFolder()
+        let vm = try makeMachine(in: home)
+        defer { library.forgetUnreachable(vm.bundle.url) }
+        _ = try await SnapshotStore.create(named: "private", for: vm)
+        let archive = home.appendingPathComponent("\(vm.config.name).orbitvm.zip")
+        try await library.exportArchive(vm, to: archive)
+        #expect(FileInspector.inspect(archive) == .orbitArchive)
+
+        let copy = try await library.importArchive(at: archive)
+        defer { library.forgetUnreachable(copy.bundle.url); try? FileManager.default.removeItem(at: copy.bundle.url) }
+        #expect(copy.id != vm.id, "importing next to the original gives the copy its own identity")
+        #expect(copy.config.name != vm.config.name)
+        #expect(SnapshotStore.list(for: copy.bundle).isEmpty, "snapshots stay behind")
+        #expect(FileManager.default.fileExists(atPath: copy.bundle.diskURL(for: copy.config.disks[0]).path))
+        // nothing left staged beside the library
+        let leftovers = (try? FileManager.default.contentsOfDirectory(atPath: library.rootURL.path))?.filter { VMLibrary.isOrbitTemporary($0) } ?? []
+        #expect(leftovers.isEmpty)
+    }
+
+    @Test func archiveWithoutAMachineIsRefused() async throws {
+        let home = try makeFolder()
+        let empty = home.appendingPathComponent("stuff")
+        try FileManager.default.createDirectory(at: empty, withIntermediateDirectories: true)
+        try Data("x".utf8).write(to: empty.appendingPathComponent("a.txt"))
+        let archive = home.appendingPathComponent("stuff.orbitvm.zip")
+        let ditto = URL(fileURLWithPath: "/usr/bin/ditto")
+        _ = try await DiskImageService.run(ditto, ["-c", "-k", "--keepParent", empty.path, archive.path])
+        await #expect(throws: (any Error).self) { try await library.importArchive(at: archive) }
+    }
+
     @Test func templateMakesAnIndependentMachine() async throws {
         let home = try makeFolder()
         let template = try makeMachine(in: home)

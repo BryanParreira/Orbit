@@ -686,6 +686,70 @@ final class VMLibrary {
         }
     }
 
+    // MARK: - Archives
+
+    nonisolated private static let ditto = URL(fileURLWithPath: "/usr/bin/ditto")
+
+    /// Pack a stopped machine into one file (`Name.orbitvm.zip`) to hand to another Mac. Snapshots,
+    /// saved memory and backup markers stay behind: the archive is the machine as it is on disk.
+    /// The copy is made beside the machine first (instant on APFS) so the machine isn't touched.
+    @discardableResult
+    func exportArchive(_ vm: VMInstance, to destination: URL) async throws -> URL {
+        guard !vm.state.isActive, vm.installStatus == nil else {
+            throw VMError.invalidConfiguration("Shut down “\(vm.config.name)” before exporting it, so the file is consistent.")
+        }
+        guard destination.pathExtension.lowercased() == "zip" else {
+            throw VMError.invalidConfiguration("Export to a file ending in .\(VMBundle.fileExtension).zip.")
+        }
+        vm.saveNow()
+        let parent = vm.bundle.url.deletingLastPathComponent()
+        let stage = parent.appendingPathComponent(String(format: "orbit-%08X", UInt32.random(in: 0...UInt32.max)), isDirectory: true)
+        let package = stage.appendingPathComponent(vm.bundle.url.lastPathComponent, isDirectory: true)
+        try FileManager.default.createDirectory(at: stage, withIntermediateDirectories: true)
+        vm.installStatus = "Exporting…"
+        defer {
+            vm.installStatus = nil
+            try? FileManager.default.removeItem(at: stage)
+        }
+        do {
+            let source = vm.bundle.url
+            let saved = VMBundle(url: source).savedStateURL.lastPathComponent
+            try await Task.detached(priority: .userInitiated) {
+                try Self.copyPackage(source, to: package)
+                for name in ["Snapshots", saved, Self.backupMarkerName] {
+                    try? FileManager.default.removeItem(at: package.appendingPathComponent(name))
+                }
+                _ = try await DiskImageService.run(Self.ditto, ["-c", "-k", "--keepParent", package.path, destination.path])
+            }.value
+        } catch {
+            try? FileManager.default.removeItem(at: destination)
+            throw error
+        }
+        return destination
+    }
+
+    /// Import a machine from a `.orbitvm.zip` made by `exportArchive`. It is unpacked beside the
+    /// library, then imported like any package: checked, sanitized, given its own identity if
+    /// the machine is already here.
+    @discardableResult
+    func importArchive(at url: URL) async throws -> VMInstance {
+        let archiveSize = (try? url.resourceValues(forKeys: [.fileSizeKey]).fileSize).map(Int64.init) ?? 0
+        if let free = HostInfo.freeSpaceBytes(at: rootURL), free < archiveSize + ResourceGuard.minimumFreeToStart {
+            throw VMError.invalidConfiguration("Importing needs more free space than the \(free.formattedBytes) on the library drive. Free up space and try again.")
+        }
+        try FileManager.default.createDirectory(at: rootURL, withIntermediateDirectories: true)
+        let stage = rootURL.appendingPathComponent(String(format: "orbit-%08X", UInt32.random(in: 0...UInt32.max)), isDirectory: true)
+        try FileManager.default.createDirectory(at: stage, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: stage) }
+        _ = try await DiskImageService.run(Self.ditto, ["-x", "-k", url.path, stage.path])
+        let packages = (try? FileManager.default.contentsOfDirectory(at: stage, includingPropertiesForKeys: nil))?
+            .filter { $0.pathExtension.lowercased() == VMBundle.fileExtension } ?? []
+        guard packages.count == 1, let package = packages.first, FileInspector.inspect(package) == .orbitPackage else {
+            throw VMError.invalidConfiguration("“\(url.lastPathComponent)” doesn't hold a machine exported from Orbit.")
+        }
+        return try await importPackage(at: package)
+    }
+
     // MARK: - Storage
 
     /// Bytes actually used on disk under `url` (sparse-aware), computed off the main thread.

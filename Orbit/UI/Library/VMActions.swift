@@ -91,6 +91,23 @@ enum VMActions {
         }
     }
 
+    static func exportArchive(_ vm: VMInstance, library: VMLibrary) {
+        let panel = NSSavePanel()
+        panel.nameFieldStringValue = "\(vm.config.name).\(VMBundle.fileExtension).zip"
+        panel.message = "Export “\(vm.config.name)” as one file to open on another Mac. Snapshots and saved memory are left out."
+        panel.prompt = "Export"
+        guard panel.runModal() == .OK, let url = panel.url else { return }
+        Task {
+            do {
+                let file = try await library.exportArchive(vm, to: url)
+                Notifier.post(title: "Exported “\(vm.config.name)”", body: file.lastPathComponent)
+                NSWorkspace.shared.activateFileViewerSelecting([file])
+            } catch {
+                vm.report(error)
+            }
+        }
+    }
+
     static func createFromTemplate(_ template: VMInstance, library: VMLibrary) {
         Task {
             do {
@@ -214,6 +231,8 @@ struct VMActionsMenu: View {
                     .disabled(vm.state.isActive || vm.installStatus != nil)
             }
             Button("Back Up…", systemImage: "externaldrive.badge.timemachine") { VMActions.backUp(vm, library: library) }
+                .disabled(vm.state.isActive || vm.installStatus != nil)
+            Button("Export as File…", systemImage: "square.and.arrow.up") { VMActions.exportArchive(vm, library: library) }
                 .disabled(vm.state.isActive || vm.installStatus != nil)
             Button("Show in Finder", systemImage: "folder") { library.revealInFinder(vm) }
             Divider()

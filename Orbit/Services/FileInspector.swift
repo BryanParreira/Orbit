@@ -4,6 +4,8 @@ import UniformTypeIdentifiers
 /// What a file the user hands Orbit actually is, decided by its contents rather than its name.
 enum FileKind: Equatable {
     case orbitPackage
+    /// A machine exported as one file (`Name.orbitvm.zip`).
+    case orbitArchive
     case utmPackage
     /// macOS restore image.
     case ipsw
@@ -107,7 +109,9 @@ enum FileInspector {
         if headHas(Array("conectix".utf8)) { return .diskImage(.vhd) }
         if bytes(at: 0x40, count: 4) == Data([0x7F, 0x10, 0xDA, 0xBE]) { return .diskImage(.vdi) }
         if headHas([0x50, 0x4B, 0x03, 0x04]) {
-            return ext == "ipsw" ? .ipsw : .unsupported("“\(url.lastPathComponent)” is a ZIP archive. Unzip it first.")
+            if ext == "ipsw" { return .ipsw }
+            if url.lastPathComponent.lowercased().hasSuffix(".\(VMBundle.fileExtension).zip") { return .orbitArchive }
+            return .unsupported("“\(url.lastPathComponent)” is a ZIP archive. Unzip it first.")
         }
         // ISO 9660 ("CD001") or UDF ("BEA01"/"NSR0x") volume descriptor at 32 KiB
         let descriptor = bytes(at: 0x8001, count: 5)
