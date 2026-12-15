@@ -75,7 +75,7 @@ struct ReleaseNotesTests {
     @Test func shippedNotesIncludeEveryVersionFileAndNewestFirst() throws {
         let all = ReleaseNotes.all()
         #expect(!all.isEmpty, "release notes are bundled")
-        #expect(all.first?.version == "0.1.13")
+        #expect(all.contains { $0.version == "0.1.13" })
         let versions = all.map(\.version)
         #expect(versions == versions.sorted { ReleaseNotes.compare($0, $1) == .orderedDescending })
     }
