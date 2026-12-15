@@ -479,6 +479,56 @@ final class VMLibrary {
         }
     }
 
+    /// A new machine from a snapshot: an instant APFS clone of the package with the snapshot's
+    /// disks and firmware in place of the current ones, under a fresh identity. The original and
+    /// its snapshots are untouched. Saved memory is left out (it belongs to the original machine),
+    /// so the clone boots from the snapshot's disks like a machine that lost power at that moment.
+    @discardableResult
+    func cloneFromSnapshot(_ snapshot: VMSnapshot, of vm: VMInstance) async throws -> VMInstance {
+        guard snapshot.files.allSatisfy(PackageValidator.isContainedName) else {
+            throw VMError.invalidConfiguration("This snapshot is damaged and can't be cloned.")
+        }
+        let snapshotDir = SnapshotStore.directory(for: snapshot, in: vm.bundle)
+        for name in snapshot.files {
+            let source = snapshotDir.appendingPathComponent(name)
+            guard FileManager.default.fileExists(atPath: source.path) else {
+                throw VMError.missingFile("\(name) in snapshot \(snapshot.name)")
+            }
+            guard !PackageValidator.isSymbolicLink(source) else {
+                throw VMError.invalidConfiguration("This snapshot is damaged and can't be cloned.")
+            }
+        }
+        vm.saveNow()
+        var config = vm.config
+        config.id = UUID()
+        config.name = uniqueName("\(vm.config.name) – \(snapshot.name)")
+        config.network.macAddress = NetworkConfiguration.randomMACAddress()
+        config.createdAt = Date()
+        config.lastRunAt = nil
+        config.lastBackupAt = nil
+        config.isTemplate = false
+        let bundle = try makeBundle(named: config.name, in: isOutsideLibrary(vm) ? vm.bundle.url.deletingLastPathComponent() : nil)
+        Self.rebase(&config, from: vm.bundle.url, to: bundle.url)
+        do {
+            let skip = Set(["config.json", "Snapshots", VMBundle(url: vm.bundle.url).savedStateURL.lastPathComponent] + snapshot.files)
+            for item in try FileManager.default.contentsOfDirectory(atPath: vm.bundle.url.path) where !skip.contains(item) {
+                try await FileCloner.cloneInBackground(vm.bundle.url.appendingPathComponent(item), to: bundle.url.appendingPathComponent(item))
+            }
+            for name in snapshot.files where name != VMBundle(url: vm.bundle.url).savedStateURL.lastPathComponent {
+                try await FileCloner.cloneInBackground(snapshotDir.appendingPathComponent(name), to: bundle.url.appendingPathComponent(name))
+            }
+            let shot = snapshotDir.appendingPathComponent("Screenshot.png")
+            if FileManager.default.fileExists(atPath: shot.path) {
+                try? FileCloner.clone(shot, to: bundle.screenshotURL)
+            }
+            try PlatformProvisioner.regenerateIdentity(bundle: bundle, guestOS: config.guestOS)
+            return try register(bundle: bundle, config: config)
+        } catch {
+            try? FileManager.default.removeItem(at: bundle.url)
+            throw error
+        }
+    }
+
     // MARK: - Backups
 
     /// Written into every backup Orbit makes, so Orbit can list and tidy its own and no one else's.

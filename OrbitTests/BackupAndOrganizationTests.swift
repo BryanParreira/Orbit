@@ -108,6 +108,27 @@ final class BackupAndOrganizationTests {
         try SnapshotStore.delete(unlocked, for: vm)
     }
 
+    @Test func snapshotCloneHoldsTheSnapshotsDisk() async throws {
+        let home = try makeFolder()
+        let vm = try makeMachine(in: home)
+        defer { library.forgetUnreachable(vm.bundle.url) }
+        let disk = vm.bundle.url.appendingPathComponent("Disk-1.img")
+        let before = try Data(contentsOf: disk).prefix(16)
+        let snapshot = try await SnapshotStore.create(named: "base", for: vm)
+        // the machine moves on after the snapshot
+        let handle = try FileHandle(forWritingTo: disk)
+        try handle.write(contentsOf: Data(repeating: 0xAB, count: 16))
+        try handle.close()
+
+        let clone = try await library.cloneFromSnapshot(snapshot, of: vm)
+        defer { library.forgetUnreachable(clone.bundle.url); try? FileManager.default.removeItem(at: clone.bundle.url) }
+        #expect(clone.id != vm.id)
+        #expect(clone.config.network.macAddress != vm.config.network.macAddress)
+        #expect(try Data(contentsOf: clone.bundle.url.appendingPathComponent("Disk-1.img")).prefix(16) == before)
+        #expect(try Data(contentsOf: disk).prefix(16) != before, "the original keeps its newer state")
+        #expect(SnapshotStore.list(for: clone.bundle).isEmpty, "a clone starts with no snapshots")
+    }
+
     @Test func templateMakesAnIndependentMachine() async throws {
         let home = try makeFolder()
         let template = try makeMachine(in: home)

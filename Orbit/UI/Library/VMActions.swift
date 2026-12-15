@@ -102,6 +102,17 @@ enum VMActions {
         }
     }
 
+    static func cloneSnapshot(_ snapshot: VMSnapshot, of vm: VMInstance, library: VMLibrary) {
+        Task {
+            do {
+                let copy = try await library.cloneFromSnapshot(snapshot, of: vm)
+                AppRouter.shared.selection = copy.id
+            } catch {
+                vm.report(error)
+            }
+        }
+    }
+
     static func duplicate(_ vm: VMInstance, library: VMLibrary) {
         Task {
             do {

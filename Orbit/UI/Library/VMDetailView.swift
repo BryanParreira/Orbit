@@ -567,6 +567,9 @@ private struct SnapshotThumb: View {
             Button(snapshot.locked ? "Unlock" : "Lock", systemImage: snapshot.locked ? "lock.open" : "lock") {
                 vm.edit(snapshot, locked: !snapshot.locked)
             }
+            Button("Clone to New Machine", systemImage: "square.on.square") {
+                VMActions.cloneSnapshot(snapshot, of: vm, library: .shared)
+            }
             Divider()
             Button("Delete", systemImage: "trash", role: .destructive) { vm.delete(snapshot) }
                 .disabled(snapshot.locked)
