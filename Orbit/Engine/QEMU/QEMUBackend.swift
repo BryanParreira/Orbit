@@ -64,6 +64,7 @@ final class QEMUBackend: VMBackend {
             // still-attached installer would otherwise wait at "Press any key" on every start
             builder.bootsFromInstaller = config.bootFromInstaller && !(config.guestOS == .windows && !hasBlankDisks)
             try prepareFirmware(builder)
+            builder.capturePath = PacketCapture.shared.qemuCapturePath(for: config)?.path
             if options.contains(.disposable) {
                 let overlay = FileManager.default.temporaryDirectory.appendingPathComponent("orbit-disposable-\(UUID().uuidString)")
                 var files = bundle.stateFiles(for: config)

@@ -93,6 +93,7 @@ enum PackageValidator {
                 config.network.mode = .none
             }
             config.network.labID = nil
+            config.network.labRole = nil
             // the ssh account and key are this Mac's: a package could name an option ("-oProxyCommand=…")
             // as the account, or one of the user's private keys to sign in to a guest it controls
             if let user = config.sshUser, !SSHAccess.isValidUser(user) {

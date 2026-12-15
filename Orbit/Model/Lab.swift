@@ -15,6 +15,10 @@ struct Lab: Codable, Identifiable, Hashable {
     var name: String
     var notes = ""
     var createdAt = Date()
+    /// Record the traffic of QEMU machines in this lab each time they start (a pcap per machine).
+    var capturesQEMUTraffic: Bool?
+    /// The template the lab was made from, when it was.
+    var templateID: String?
 }
 
 @Observable
@@ -57,6 +61,18 @@ final class LabStore {
         save()
     }
 
+    func setCapturesQEMUTraffic(_ id: UUID, to value: Bool) {
+        guard let i = labs.firstIndex(where: { $0.id == id }) else { return }
+        labs[i].capturesQEMUTraffic = value ? true : nil
+        save()
+    }
+
+    func setTemplate(_ id: UUID, _ templateID: String?) {
+        guard let i = labs.firstIndex(where: { $0.id == id }) else { return }
+        labs[i].templateID = templateID
+        save()
+    }
+
     func setNotes(_ id: UUID, to notes: String) {
         guard let i = labs.firstIndex(where: { $0.id == id }) else { return }
         labs[i].notes = notes
@@ -82,6 +98,7 @@ final class LabStore {
     /// access, because a machine kept in a lab may be one that shouldn't have it.
     func remove(_ vm: VMInstance) {
         vm.config.network.labID = nil
+        vm.config.network.labRole = nil
         if vm.config.network.mode == .lab { vm.config.network.mode = .none }
     }
 

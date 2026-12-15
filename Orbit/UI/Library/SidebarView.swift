@@ -8,6 +8,7 @@ struct SidebarView: View {
     @State private var tagFilter: String?
     @AppStorage(PreferenceKey.librarySort) private var sort = LibrarySort.created
     @State private var labs = LabStore.shared
+    @State private var isMakingLab = false
 
     private var allTags: [String] {
         Set(library.vms.flatMap(\.config.tags)).sorted { $0.localizedCaseInsensitiveCompare($1) == .orderedAscending }
@@ -68,8 +69,7 @@ struct SidebarView: View {
                     // a row like the others, not a button squeezed into the header next to the
                     // section's own show/hide control: its icon lines up with the lab icons
                     Button {
-                        let lab = labs.create(named: "Lab")
-                        router.selection = lab.id
+                        isMakingLab = true
                     } label: {
                         Label("New Lab", systemImage: "plus")
                             .foregroundStyle(.secondary)
@@ -99,6 +99,7 @@ struct SidebarView: View {
             }
         }
         .listStyle(.sidebar)
+        .sheet(isPresented: $isMakingLab) { NewLabSheet() }
         // ⌘⌫ / Delete opens the delete sheet for the selected machine
         .onDeleteCommand {
             if let id = router.selection, let vm = library.vm(with: id) {

@@ -31,6 +31,8 @@ final class VmnetNetworkManager {
     }
 
     private var labs: [UUID: Entry] = [:]
+    /// The gateway address each running lab network was given: how its host-side interface is found.
+    private(set) var labGateways: [UUID: String] = [:]
 
     /// The private network of one lab: host mode (no route to the internet or the local
     /// network), its own subnet, shared by that lab's running machines and no others.
@@ -42,6 +44,7 @@ final class VmnetNetworkManager {
         for subnet in Self.labSubnets(for: lab) {
             if let made = try? createNetwork(mode: .VMNET_HOST_MODE, subnet: in_addr(s_addr: inet_addr(subnet))) {
                 network = made
+                labGateways[lab] = subnet
                 break
             }
         }

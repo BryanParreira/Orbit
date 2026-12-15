@@ -9,6 +9,10 @@ struct LabDetailView: View {
     @State private var name = ""
     @State private var notes = ""
     @State private var isConfirmingDelete = false
+    @State private var capture = PacketCapture.shared
+    @State private var captureSeconds = 120
+    @State private var viewing: PacketCapture.CaptureFile?
+    @State private var captureFiles: [PacketCapture.CaptureFile] = []
 
     private var lab: Lab? { labs.lab(with: labID) }
     private var members: [VMInstance] { labs.members(of: labID, in: library) }
@@ -55,6 +59,7 @@ struct LabDetailView: View {
                         .font(.callout)
                         .labelStyle(AlignedIconLabelStyle())
                     }
+                    captureCard(lab)
                     Card(title: "Notes") {
                         TextEditor(text: $notes)
                             .font(.body)
@@ -69,7 +74,8 @@ struct LabDetailView: View {
                 .frame(maxWidth: 820, alignment: .leading)
                 .frame(maxWidth: .infinity)
             }
-            .onAppear { name = lab.name; notes = lab.notes }
+            .onAppear { name = lab.name; notes = lab.notes; captureFiles = capture.captures(for: labID) }
+            .sheet(item: $viewing) { CaptureViewerView(file: $0) }
             .confirmationDialog("Delete “\(lab.name)”?", isPresented: $isConfirmingDelete) {
                 Button("Delete Lab", role: .destructive) {
                     labs.delete(labID, library: library)
@@ -80,6 +86,92 @@ struct LabDetailView: View {
             }
         } else {
             ContentUnavailableView("Lab Not Found", systemImage: "square.stack.3d.up.slash")
+        }
+    }
+
+    private func captureCard(_ lab: Lab) -> some View {
+        Card(title: "Traffic Capture") {
+            HStack {
+                Picker("Length", selection: $captureSeconds) {
+                    Text("1 minute").tag(60)
+                    Text("2 minutes").tag(120)
+                    Text("10 minutes").tag(600)
+                    Text("30 minutes").tag(1800)
+                }
+                .labelsHidden()
+                .fixedSize()
+                if capture.isCapturing {
+                    Button("Stop", systemImage: "stop.fill") { capture.stop() }
+                } else {
+                    Button("Record", systemImage: "record.circle") {
+                        Task {
+                            await capture.startHostCapture(lab: labID, seconds: captureSeconds, elevated: false)
+                            captureFiles = capture.captures(for: labID)
+                        }
+                    }
+                }
+            }
+        } content: {
+            VStack(alignment: .leading, spacing: 12) {
+                Text("Records everything the lab's machines say to each other on its private network, as a pcap file you can read here or open in Wireshark.")
+                    .font(.callout)
+                    .foregroundStyle(.secondary)
+                if capture.isCapturing, let end = capture.captureEnds {
+                    HStack(spacing: 8) {
+                        ProgressView().controlSize(.small)
+                        Text("Recording until \(end.formatted(date: .omitted, time: .standard))")
+                    }
+                }
+                if let error = capture.lastError {
+                    HStack {
+                        Label(error, systemImage: "exclamationmark.triangle").foregroundStyle(.secondary)
+                        if capture.needsAdministrator {
+                            Button("Record as Administrator…") {
+                                Task {
+                                    await capture.startHostCapture(lab: labID, seconds: captureSeconds, elevated: true)
+                                    captureFiles = capture.captures(for: labID)
+                                }
+                            }
+                        }
+                    }
+                    .font(.callout)
+                }
+                Toggle(isOn: Binding(get: { lab.capturesQEMUTraffic == true }, set: { labs.setCapturesQEMUTraffic(labID, to: $0) })) {
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text("Also record QEMU machines when they start")
+                        Text("QEMU machines are cut off on their own, so each one is recorded at its own network card.")
+                            .font(.caption).foregroundStyle(.secondary)
+                    }
+                }
+                if captureFiles.isEmpty {
+                    Text("No captures yet.").foregroundStyle(.tertiary)
+                } else {
+                    VStack(spacing: 0) {
+                        ForEach(captureFiles) { file in
+                            HStack {
+                                Image(systemName: "waveform")
+                                VStack(alignment: .leading, spacing: 2) {
+                                    Text(file.url.lastPathComponent).font(.callout.weight(.medium)).lineLimit(1)
+                                    Text("\(file.date.formatted(date: .abbreviated, time: .shortened)) · \(file.bytes.formatted(.byteCount(style: .file)))")
+                                        .font(.caption).foregroundStyle(.secondary)
+                                }
+                                Spacer()
+                                Button("View") { viewing = file }
+                                Button("Delete", systemImage: "trash") {
+                                    capture.delete(file)
+                                    captureFiles = capture.captures(for: labID)
+                                }
+                                .labelStyle(.iconOnly)
+                            }
+                            .buttonStyle(.borderless)
+                            .padding(.vertical, 6)
+                            if file.id != captureFiles.last?.id { Divider() }
+                        }
+                    }
+                    .padding(.horizontal, 12)
+                    .background(.quaternary.opacity(0.4), in: .rect(cornerRadius: 12))
+                }
+            }
         }
     }
 
@@ -127,7 +219,7 @@ private struct LabMemberRow: View {
             OSArtwork(config: vm.config, size: 30)
             VStack(alignment: .leading, spacing: 2) {
                 Text(vm.config.name).font(.body.weight(.medium))
-                Text([vm.state.label, vm.guestIPAddress].compactMap { $0 }.joined(separator: " · "))
+                Text([vm.config.network.labRole, vm.state.label, vm.guestIPAddress].compactMap { $0 }.joined(separator: " · "))
                     .font(.caption).foregroundStyle(.secondary)
             }
             Spacer()

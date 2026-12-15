@@ -11,6 +11,8 @@ struct QEMUArgumentBuilder {
     /// the disk, so a still-attached installer doesn't ask "Press any key" on every start.
     var bootsFromInstaller = true
     var overlayDirectory: URL?
+    /// Write the guest's network traffic to this pcap file (QEMU's filter-dump).
+    var capturePath: String?
 
     var efiVariablesURL: URL { bundle.url.appendingPathComponent("EFIVariables.fd") }
 
@@ -125,6 +127,9 @@ struct QEMUArgumentBuilder {
             }
             let mac = PackageValidator.isValidMACAddress(config.network.macAddress) ? ",mac=\(config.network.macAddress)" : ""
             args += ["-netdev", netdev, "-device", "virtio-net-pci,netdev=net0\(mac)"]
+            if let capturePath {
+                args += ["-object", "filter-dump,id=orbitcap,netdev=net0,file=\(q(capturePath))"]
+            }
         }
 
         // Audio

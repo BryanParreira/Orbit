@@ -187,6 +187,8 @@ struct NetworkConfiguration: Codable, Hashable {
     var portForwards: [PortForward] = []
     /// The lab whose private network the machine joins, when `mode` is `.lab`.
     var labID: UUID?
+    /// What the machine is in its lab ("Attacker", "Target"), from the lab's template.
+    var labRole: String?
     /// A fresh MAC address on every cold start, so the guest's network card can't be used to
     /// recognise it across sessions. Optional so older configurations still load.
     var randomizeMACOnStart: Bool?
