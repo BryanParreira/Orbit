@@ -65,12 +65,16 @@
 	<string>public.app-category.developer-tools</string>
 	<key>LSMinimumSystemVersion</key>
 	<string>26.0</string>
+	<key>NSAppleScriptEnabled</key>
+	<true/>
 	<key>NSHumanReadableCopyright</key>
 	<string>Copyright © 2026 Orbit. Virtualization engine adapted from UTM (Apache 2.0).</string>
 	<key>NSLocalNetworkUsageDescription</key>
 	<string>Orbit uses the local network to connect virtual machines.</string>
 	<key>NSMicrophoneUsageDescription</key>
 	<string>Orbit forwards your microphone to virtual machines that have audio input enabled.</string>
+	<key>OSAScriptingDefinition</key>
+	<string>Orbit.sdef</string>
 	<key>SUEnableAutomaticChecks</key>
 	<true/>
 	<key>SUFeedURL</key>

@@ -1,0 +1,52 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE dictionary SYSTEM "file://localhost/System/Library/DTDs/sdef.dtd">
+<dictionary title="Orbit Terminology">
+	<suite name="Orbit Suite" code="OrbV" description="Control Orbit's virtual machines from AppleScript and JavaScript for Automation.">
+		<class name="machine" code="OVMx" description="A virtual machine in Orbit's library.">
+			<cocoa class="OrbitScriptMachine"/>
+			<property name="id" code="ID  " type="text" access="r" description="The machine's unique identifier.">
+				<cocoa key="uniqueID"/>
+			</property>
+			<property name="name" code="pnam" type="text" access="r" description="The machine's name.">
+				<cocoa key="name"/>
+			</property>
+			<property name="state" code="OSta" type="text" access="r" description="stopped, starting, running, paused, stopping or installing.">
+				<cocoa key="stateName"/>
+			</property>
+			<property name="guest system" code="OGOS" type="text" access="r" description="linux, macOS or windows.">
+				<cocoa key="guestSystem"/>
+			</property>
+			<property name="IP address" code="OIPa" type="text" access="r" description="The guest's address, when it has one.">
+				<cocoa key="ipAddress"/>
+			</property>
+			<property name="lab" code="OLab" type="text" access="r" description="The name of the lab the machine is in, or an empty string.">
+				<cocoa key="labName"/>
+			</property>
+		</class>
+		<class-extension extends="application" description="Orbit's application object.">
+			<cocoa class="NSApplication"/>
+			<element type="machine" access="r">
+				<cocoa key="scriptMachines"/>
+			</element>
+		</class-extension>
+		<command name="start" code="OrbVStrt" description="Start or resume a virtual machine.">
+			<cocoa class="OrbitStartCommand"/>
+			<direct-parameter type="machine" description="The machine to start."/>
+		</command>
+		<command name="suspend" code="OrbVSusp" description="Save a running machine's state and stop it.">
+			<cocoa class="OrbitSuspendCommand"/>
+			<direct-parameter type="machine" description="The machine to suspend."/>
+		</command>
+		<command name="shut down" code="OrbVShut" description="Ask a running machine's system to shut down.">
+			<cocoa class="OrbitShutDownCommand"/>
+			<direct-parameter type="machine" description="The machine to shut down."/>
+		</command>
+		<command name="take snapshot" code="OrbVSnap" description="Take a snapshot of a machine.">
+			<cocoa class="OrbitSnapshotCommand"/>
+			<direct-parameter type="machine" description="The machine to snapshot."/>
+			<parameter name="named" code="pnam" type="text" optional="yes" description="The snapshot's name.">
+				<cocoa key="snapshotName"/>
+			</parameter>
+		</command>
+	</suite>
+</dictionary>

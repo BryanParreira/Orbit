@@ -64,6 +64,8 @@ targets:
         NSHumanReadableCopyright: "Copyright © 2026 Orbit. Virtualization engine adapted from UTM (Apache 2.0)."
         NSMicrophoneUsageDescription: "Orbit forwards your microphone to virtual machines that have audio input enabled."
         NSLocalNetworkUsageDescription: "Orbit uses the local network to connect virtual machines."
+        NSAppleScriptEnabled: true
+        OSAScriptingDefinition: Orbit.sdef
         SUFeedURL: "$(ORBIT_FEED_URL)"
         SUPublicEDKey: "$(ORBIT_SPARKLE_PUBLIC_KEY)"
         SUEnableAutomaticChecks: true
