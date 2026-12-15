@@ -33,3 +33,24 @@ struct HotkeyTests {
         #expect(GlobalHotkeys(defaults: defaults).hotkeys.isEmpty)
     }
 }
+
+struct ProcessMatchingTests {
+    @Test func eachMachineTakesTheServiceThatStartedWithIt() {
+        let t = Date()
+        let a = (id: UUID(), startedAt: t), b = (id: UUID(), startedAt: t.addingTimeInterval(60)), c = (id: UUID(), startedAt: t.addingTimeInterval(500))
+        let services = [
+            ProcessUsage.VirtualizationService(pid: 11, started: t.addingTimeInterval(-2)),
+            ProcessUsage.VirtualizationService(pid: 22, started: t.addingTimeInterval(59)),
+            ProcessUsage.VirtualizationService(pid: 33, started: t.addingTimeInterval(-3000)),   // another app's machine
+        ]
+        let matches = ProcessUsage.match(starts: [b, a, c], to: services)
+        #expect(matches[a.id] == 11)
+        #expect(matches[b.id] == 22)
+        #expect(matches[c.id] == nil, "a machine with no service near its start gets none rather than a wrong one")
+    }
+
+    @Test func findsOwnProcessUsage() {
+        #expect(ProcessUsage.sample(pid: getpid()) != nil)
+        _ = ProcessUsage.virtualizationServices()   // must not crash whether or not any run
+    }
+}

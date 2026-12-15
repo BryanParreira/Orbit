@@ -403,12 +403,14 @@ private struct OverviewGrid: View {
                 SpecTile(symbol: "cpu", caption: "Processor", value: "\(c.cpuCount) cores",
                          detail: vm.hostCPUPercent.map { "Using \(Int($0.rounded()))% of one core" }
                             ?? c.architecture.displayName + (c.architecture.isNative ? " · native" : " · emulated"),
-                         usage: vm.hostCPUPercent.map { min(1, $0 / 100 / Double(max(1, c.cpuCount))) })
+                         usage: vm.hostCPUPercent.map { min(1, $0 / 100 / Double(max(1, c.cpuCount))) },
+                         history: vm.cpuHistory)
                 SpecTile(symbol: "memorychip", caption: "Memory", value: c.memoryMiB.formattedMemory,
                          detail: vm.hostResidentBytes.map { "\($0.formattedBytes) in use on this Mac" }
                             ?? "of \(HostInfo.memoryMiB.formattedMemory) on this Mac",
                          usage: vm.hostResidentBytes.map { Double($0) / Double(max(1, c.memoryMiB) * 1_048_576) }
-                            ?? Double(c.memoryMiB) / Double(max(1, HostInfo.memoryMiB)))
+                            ?? Double(c.memoryMiB) / Double(max(1, HostInfo.memoryMiB)),
+                         history: vm.memoryHistory)
                 SpecTile(symbol: "internaldrive", caption: "Storage", value: vm.diskUsageBytes.formattedBytes,
                          detail: "used of \(c.totalDiskGiB) GB",
                          usage: diskTotal > 0 ? Double(vm.diskUsageBytes) / Double(diskTotal) : nil)

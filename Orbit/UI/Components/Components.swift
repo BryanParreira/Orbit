@@ -202,6 +202,8 @@ struct SpecTile: View {
     let value: String
     var detail: String?
     var usage: Double?
+    /// Recent samples, drawn as a small line under the value.
+    var history: [Double] = []
 
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
@@ -222,6 +224,10 @@ struct SpecTile: View {
                             Capsule().fill(Color.primary.opacity(0.55)).frame(width: max(3, geo.size.width * min(1, usage)))
                         }
                     }
+            }
+            if history.count >= 3 {
+                Sparkline(values: history)
+                    .frame(height: 22)
             }
             if let detail {
                 Text(detail)
@@ -320,5 +326,27 @@ struct UptimeText: View {
             Text(Duration.seconds(context.date.timeIntervalSince(since)).formatted(.units(allowed: [.hours, .minutes, .seconds], width: .narrow, maximumUnitCount: 2)))
                 .monospacedDigit()
         }
+    }
+}
+
+
+/// A line of recent values, scaled to its own range.
+struct Sparkline: View {
+    let values: [Double]
+
+    var body: some View {
+        GeometryReader { geo in
+            let low = values.min() ?? 0
+            let high = max(values.max() ?? 1, low + 0.0001)
+            Path { path in
+                for (i, value) in values.enumerated() {
+                    let x = geo.size.width * CGFloat(i) / CGFloat(max(1, values.count - 1))
+                    let y = geo.size.height * (1 - CGFloat((value - low) / (high - low)))
+                    i == 0 ? path.move(to: CGPoint(x: x, y: y)) : path.addLine(to: CGPoint(x: x, y: y))
+                }
+            }
+            .stroke(Color.primary.opacity(0.45), style: StrokeStyle(lineWidth: 1.5, lineCap: .round, lineJoin: .round))
+        }
+        .accessibilityHidden(true)
     }
 }

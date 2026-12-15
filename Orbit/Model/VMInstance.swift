@@ -29,6 +29,12 @@ final class VMInstance: Identifiable {
     /// What the machine costs the Mac right now (QEMU machines, which run as their own process).
     private(set) var hostCPUPercent: Double?
     private(set) var hostResidentBytes: Int64?
+    /// The last few minutes of `hostCPUPercent` and `hostResidentBytes`, for the sparklines.
+    private(set) var cpuHistory: [Double] = []
+    private(set) var memoryHistory: [Double] = []
+    static let historyLength = 60
+    /// The virtualization service process found for an Apple-engine machine.
+    @ObservationIgnored private var servicePID: pid_t?
     @ObservationIgnored private var lastCPUSample: (time: UInt64, at: Date)?
     var screenshot: NSImage?
     var installProgress: Double?
@@ -484,7 +490,8 @@ final class VMInstance: Identifiable {
     /// Sampled every few seconds while a QEMU machine runs: CPU as a share of one core's time
     /// (100 = one full core), and resident memory.
     func sampleHostUsage() {
-        guard state == .running, let pid = (backend as? QEMUBackend)?.processID, let usage = ProcessUsage.sample(pid: pid) else {
+        let pid = (backend as? QEMUBackend)?.processID ?? servicePID
+        guard state == .running, let pid, let usage = ProcessUsage.sample(pid: pid) else {
             hostCPUPercent = nil
             hostResidentBytes = nil
             lastCPUSample = nil
@@ -497,6 +504,22 @@ final class VMInstance: Identifiable {
         }
         lastCPUSample = (usage.cpuNanoseconds, now)
         hostResidentBytes = usage.residentBytes
+        if let cpu = hostCPUPercent {
+            cpuHistory.append(cpu)
+            memoryHistory.append(Double(usage.residentBytes))
+            if cpuHistory.count > Self.historyLength { cpuHistory.removeFirst(cpuHistory.count - Self.historyLength) }
+            if memoryHistory.count > Self.historyLength { memoryHistory.removeFirst(memoryHistory.count - Self.historyLength) }
+        }
+    }
+
+    /// Apple-engine machines run in a service process of their own; find it by when it started.
+    /// Matching is by time, so it is repeated each sample until it succeeds.
+    func resolveServiceProcess() {
+        guard backend is AppleBackend, state == .running, let startedAt else { return }
+        if let servicePID, ProcessUsage.sample(pid: servicePID) != nil { return }
+        let running = VMLibrary.shared.vms.filter { $0.backend is AppleBackend && $0.state == .running }
+            .compactMap { vm in vm.startedAt.map { (id: vm.config.id, startedAt: $0) } }
+        servicePID = ProcessUsage.match(starts: running, to: ProcessUsage.virtualizationServices())[config.id]
     }
 
     /// A fresh guest asks for its address a few seconds after booting.
@@ -513,9 +536,12 @@ final class VMInstance: Identifiable {
 
     private func startUsageTimer() {
         usageTimer?.invalidate()
-        guard backend is QEMUBackend else { return }
+        guard backend is QEMUBackend || backend is AppleBackend else { return }
         usageTimer = Timer.scheduledTimer(withTimeInterval: 3, repeats: true) { [weak self] _ in
-            Task { @MainActor in self?.sampleHostUsage() }
+            Task { @MainActor in
+                self?.resolveServiceProcess()
+                self?.sampleHostUsage()
+            }
         }
     }
 
@@ -581,6 +607,9 @@ final class VMInstance: Identifiable {
                 self.guestIPAddress = nil
                 self.hostCPUPercent = nil
                 self.hostResidentBytes = nil
+                self.cpuHistory = []
+                self.memoryHistory = []
+                self.servicePID = nil
                 self.isDisposableRun = false
                 self.screenshotTimer?.invalidate()
                 self.healthTimer?.invalidate()
