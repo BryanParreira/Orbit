@@ -26,3 +26,6 @@ gir1.2-gtk-4.0
 gir1.2-adw-1
 gnome-shell-extension-appindicator
 gnome-shell-extension-blur-my-shell
+# Boot splash
+plymouth
+plymouth-themes

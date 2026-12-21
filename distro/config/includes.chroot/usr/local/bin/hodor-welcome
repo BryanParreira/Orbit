@@ -8,10 +8,11 @@ from gi.repository import Adw, Gtk
 
 FLAG = os.path.expanduser("~/.config/hodor/welcome-done")
 PAGES = [
-    ("Welcome to Hodor", "A quiet, fast Linux made to live inside Orbit.", "weather-clear-night-symbolic"),
-    ("Your Mac folders are here", "Folders you share from Orbit appear under /mnt/hodor in the file manager.", "folder-remote-symbolic"),
-    ("Move around fast", "Super+Space opens search. Super+Left/Right switch workspaces. Super+Return opens a terminal.", "view-grid-symbolic"),
-    ("Undo anything", "Orbit snapshots let you rewind the whole system. Try risky things freely.", "document-revert-symbolic"),
+    ("Hodor. Hold the door.", "The gate is open. A quiet, fast Linux that lives inside Orbit.", "weather-clear-night-symbolic"),
+    ("The Courtyard", "Folders you share from Orbit appear under /mnt/hodor, right in your file manager.", "folder-remote-symbolic"),
+    ("Know the halls", "Super+Space opens search. Super+Left/Right walk between workspaces. Super+Return opens a terminal.", "view-grid-symbolic"),
+    ("Return to the Keep", "Orbit snapshots are your keep. Try something risky, then return to safety in one click.", "document-revert-symbolic"),
+    ("The Training Yard", "Boot as a disposable session to practice freely. When you leave, nothing remains.", "applications-games-symbolic"),
 ]
 
 class App(Adw.Application):

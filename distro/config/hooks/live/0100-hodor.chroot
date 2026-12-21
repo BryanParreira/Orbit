@@ -6,3 +6,16 @@ echo "hodor" > /etc/hostname
 sed -i 's/^PRETTY_NAME=.*/PRETTY_NAME="Hodor"/; s/^NAME=.*/NAME="Hodor"/' /etc/os-release
 mkdir -p /mnt/hodor
 sed -i 's/^branding:.*/branding: hodor/' /etc/calamares/settings.conf 2>/dev/null || true
+plymouth-set-default-theme hodor 2>/dev/null || true
+update-initramfs -u 2>/dev/null || true
+mkdir -p /usr/share/sounds/hodor/stereo
+cat > /usr/share/sounds/hodor/index.theme <<'EOT'
+[Sound Theme]
+Name=Hodor
+Inherits=freedesktop
+Directories=.
+[.]
+OutputProfile=stereo
+EOT
+ln -sf /usr/share/sounds/hodor/gate-open.wav /usr/share/sounds/hodor/desktop-login.wav
+ln -sf /usr/share/sounds/hodor/horn.wav /usr/share/sounds/hodor/complete.wav

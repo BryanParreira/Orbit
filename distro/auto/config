@@ -15,5 +15,5 @@ lb config noauto \
   --apt-indices false \
   --security true \
   --linux-flavours arm64 \
-  --bootappend-live "boot=live components quiet splash" \
+  --bootappend-live "boot=live components quiet splash plymouth.enable=1" \
   "${@}"

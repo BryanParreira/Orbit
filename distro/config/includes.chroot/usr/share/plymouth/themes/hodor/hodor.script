@@ -1,0 +1,20 @@
+# Gate opens with boot progress.
+Window.SetBackgroundTopColor(0.055, 0.063, 0.082);
+Window.SetBackgroundBottomColor(0.07, 0.06, 0.06);
+frames = 24;
+for (i = 0; i < frames; i++) {
+  name = "gate-" + (i < 10 ? "0" : "") + i + ".png";
+  img[i] = Image(name);
+}
+sprite = Sprite();
+sprite.SetX(Window.GetWidth() / 2 - img[0].GetWidth() / 2);
+sprite.SetY(Window.GetHeight() / 2 - img[0].GetHeight() / 2);
+sprite.SetImage(img[0]);
+current = 0;
+fun progress_cb(duration, progress) {
+  idx = Math.Int(progress * (frames - 1));
+  if (idx > current) { current = idx; sprite.SetImage(img[idx]); }
+}
+Plymouth.SetBootProgressFunction(progress_cb);
+fun quit_cb() { sprite.SetImage(img[frames - 1]); }
+Plymouth.SetQuitFunction(quit_cb);

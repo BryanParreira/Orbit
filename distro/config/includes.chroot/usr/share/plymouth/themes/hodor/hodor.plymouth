@@ -1,0 +1,8 @@
+[Plymouth Theme]
+Name=Hodor
+Description=A castle gate that opens as the system boots
+ModuleName=script
+
+[script]
+ImageDir=/usr/share/plymouth/themes/hodor
+ScriptFile=/usr/share/plymouth/themes/hodor/hodor.script

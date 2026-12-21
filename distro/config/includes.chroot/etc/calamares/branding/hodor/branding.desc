@@ -18,7 +18,7 @@ images:
   productWelcome: "welcome.png"
 slideshow: "show.qml"
 style:
-  sidebarBackground: "#0b1020"
-  sidebarText: "#e6ebff"
-  sidebarTextSelect: "#0b1020"
-  sidebarTextHighlight: "#7aa2ff"
+  sidebarBackground: "#14161b"
+  sidebarText: "#e8e2d6"
+  sidebarTextSelect: "#14161b"
+  sidebarTextHighlight: "#ffb347"

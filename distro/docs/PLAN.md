@@ -25,6 +25,26 @@ A tiny, polished Linux that feels made for Orbit: boots in seconds, matches Orbi
 6. Snapshot-friendly: minimal background services so Orbit snapshots and suspend stay small and fast.
 7. Later: first-run welcome app, Orbit template (one-click "Hodor" in the new-machine screen).
 
+## Visual identity: the Gate
+Original art, drawn in code (`distro/art/make_art.py`) so it stays small and easy to restyle: a stone archway, iron-banded oak doors, two torches. Run `python3 -I distro/art/make_art.py out/` to regenerate.
+- **Palette:** stone `#14161b`, iron `#3a3f4a`, oak `#3a261a`, torch glow `#ffb347`, ember `#ff7c1f`, parchment text `#e8e2d6`. (Replaces the earlier navy.)
+- **Boot:** the gate opens as boot progresses (Plymouth theme, 24 frames), light spills out when the desktop is ready.
+- **Login screen:** gate logo and the line "Hold the door."
+- **Wallpaper:** the half-open gate with torch glow.
+- **Sounds:** a low gate thud on login and a soft horn note on completion. These are placeholder synthesized sounds, to be replaced by designed audio.
+
+## Signature touches (castle names for real features)
+| Feature | Hodor name | What it does |
+|---|---|---|
+| Snapshot rewind | **Return to the Keep** | One click restores the last Orbit snapshot. |
+| Disposable session | **The Training Yard** | Boot where nothing is kept. |
+| Shared Mac folders | **The Courtyard** | `/mnt/hodor`, pinned in the file manager. |
+| Rosetta for Intel apps | **Envoys** | Run x86-64 apps; one-click setup. |
+| Lock screen | **Hold the door** | Locking shows the closed gate; unlocking opens it. |
+| Welcome tour | **Five stops** | Gate, Courtyard, the halls, the Keep, the Training Yard. |
+Tone rule: names are light and optional, never in the way. Every feature also keeps its plain name in tooltips so nobody has to learn lore to use it.
+Originality rule: no show sigils, house names, quotes or imagery. The only nod is the phrase "hold the door", which is the distro's name.
+
 ## Setup and navigation (the first 10 minutes)
 **Install in under 3 minutes.** Calamares installer with Hodor branding (navy sidebar, short slideshow). Only four questions: language, keyboard, user, disk. In a VM the disk choice is "use the whole disk" by default, since Orbit disks are already separate. No partition editor unless you ask.
 

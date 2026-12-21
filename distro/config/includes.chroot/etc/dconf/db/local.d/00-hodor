@@ -6,3 +6,24 @@ enable-hot-corners=false
 
 [org/gnome/shell]
 favorite-apps=['firefox-esr.desktop','org.gnome.Nautilus.desktop','org.gnome.Console.desktop','org.gnome.Settings.desktop']
+
+[org/gnome/desktop/background]
+picture-uri='file:///usr/share/backgrounds/hodor/gate.png'
+picture-uri-dark='file:///usr/share/backgrounds/hodor/gate.png'
+primary-color='#14161b'
+
+[org/gnome/desktop/screensaver]
+picture-uri='file:///usr/share/backgrounds/hodor/gate.png'
+primary-color='#14161b'
+
+[org/gnome/login-screen]
+banner-message-enable=true
+banner-message-text='Hold the door.'
+logo='/usr/share/hodor/logo.png'
+
+[org/gnome/desktop/sound]
+theme-name='hodor'
+event-sounds=true
+
+[org/gnome/desktop/interface]
+accent-color='orange'
