@@ -1,0 +1,12 @@
+[Unit]
+Description=Orbit shared folders (virtiofs)
+ConditionVirtualization=vm
+
+[Mount]
+What=share
+Where=/mnt/orbit
+Type=virtiofs
+Options=nofail
+
+[Install]
+WantedBy=multi-user.target

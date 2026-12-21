@@ -1,0 +1,22 @@
+# Desktop (quiet GNOME)
+gnome-core
+gdm3
+gnome-tweaks
+gnome-shell-extension-dash-to-dock
+fonts-inter
+fonts-jetbrains-mono
+adwaita-icon-theme
+# Live installer
+calamares
+calamares-settings-debian
+# Guest integration for Orbit / Apple Virtualization
+spice-vdagent
+qemu-guest-agent
+linux-image-arm64
+# Everyday tools
+firefox-esr
+git
+curl
+build-essential
+openssh-server
+neofetch

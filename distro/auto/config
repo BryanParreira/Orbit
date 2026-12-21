@@ -1,0 +1,19 @@
+#!/bin/sh
+set -e
+lb config noauto \
+  --architectures arm64 \
+  --distribution trixie \
+  --archive-areas "main contrib non-free-firmware" \
+  --binary-images iso-hybrid \
+  --bootloaders grub-efi \
+  --debian-installer live \
+  --debian-installer-gui false \
+  --iso-application "Orbit Linux" \
+  --iso-volume "ORBIT_LINUX" \
+  --iso-publisher "Orbit" \
+  --image-name orbit-linux \
+  --apt-indices false \
+  --security true \
+  --linux-flavours arm64 \
+  --bootappend-live "boot=live components quiet splash" \
+  "${@}"

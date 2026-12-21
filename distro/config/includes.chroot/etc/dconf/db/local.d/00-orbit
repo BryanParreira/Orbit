@@ -1,0 +1,8 @@
+[org/gnome/desktop/interface]
+color-scheme='prefer-dark'
+font-name='Inter 11'
+monospace-font-name='JetBrains Mono 11'
+enable-hot-corners=false
+
+[org/gnome/shell]
+favorite-apps=['firefox-esr.desktop','org.gnome.Nautilus.desktop','org.gnome.Console.desktop','org.gnome.Settings.desktop']
