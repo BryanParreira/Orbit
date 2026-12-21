@@ -1,6 +1,0 @@
-#!/bin/sh
-set -e
-dconf update || true
-systemctl enable orbit-share.mount || true
-echo "orbit-linux" > /etc/hostname
-sed -i 's/^PRETTY_NAME=.*/PRETTY_NAME="Orbit Linux"/; s/^NAME=.*/NAME="Orbit Linux"/' /etc/os-release

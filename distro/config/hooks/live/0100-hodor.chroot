@@ -1,0 +1,6 @@
+#!/bin/sh
+set -e
+dconf update || true
+systemctl enable hodor-share.mount || true
+echo "hodor" > /etc/hostname
+sed -i 's/^PRETTY_NAME=.*/PRETTY_NAME="Hodor"/; s/^NAME=.*/NAME="Hodor"/' /etc/os-release

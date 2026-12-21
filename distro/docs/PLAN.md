@@ -1,4 +1,4 @@
-# Orbit Linux plan
+# Hodor plan
 
 ## Goal
 A tiny, polished Linux that feels made for Orbit: boots in seconds, matches Orbit's quiet look, and works with Orbit's features out of the box. Apple Silicon only to start, so everything is arm64 with UEFI boot.
@@ -14,7 +14,7 @@ A tiny, polished Linux that feels made for Orbit: boots in seconds, matches Orbi
 ## Design
 - **Desktop:** GNOME with a light touch: dark by default, no hot corners, a dock, Inter and JetBrains Mono fonts. Closest to Orbit's native, uncluttered feel. (XFCE is the fallback if you want lighter.)
 - **Look:** deep "space" navy and one accent color, matching Orbit's icon. Custom wallpaper, boot splash (Plymouth) and GDM login screen come in M3.
-- **Branding:** name is a placeholder ("Orbit Linux"). Pick the final name before M3, since it appears in the installer and os-release.
+- **Branding:** name is a placeholder ("Hodor"). Pick the final name before M3, since it appears in the installer and os-release.
 
 ## Features
 1. Boots in Orbit with no setup: UEFI, virtio drivers, guest agent, clipboard and auto-resize (spice-vdagent).
@@ -23,10 +23,10 @@ A tiny, polished Linux that feels made for Orbit: boots in seconds, matches Orbi
 4. Friendly installer (Calamares) and a live mode to try without installing.
 5. Developer-ready: git, build tools, SSH on, optional nested KVM tools.
 6. Snapshot-friendly: minimal background services so Orbit snapshots and suspend stay small and fast.
-7. Later: first-run welcome app, Orbit template (one-click "Orbit Linux" in the new-machine screen).
+7. Later: first-run welcome app, Orbit template (one-click "Hodor" in the new-machine screen).
 
 ## What makes it special (the "why would anyone love this" list)
-Orbit Linux is the first distro designed to live inside a VM manager, not on bare metal. That is the whole identity.
+Hodor is the first distro designed to live inside a VM manager, not on bare metal. That is the whole identity.
 - **Instant everything.** Image tuned for Orbit's suspend and snapshots: tiny memory footprint, no update nag mid-session, wakes in under a second.
 - **Time Machine for the OS.** A "Rewind" button in the desktop that asks Orbit to take or restore a snapshot. Try risky things, undo in one click. Needs a small Orbit-to-guest channel (new work on the Orbit side, M4).
 - **Disposable by default.** A "Playground" mode that boots as an Orbit disposable session: nothing persists, perfect for trying software.
@@ -34,12 +34,12 @@ Orbit Linux is the first distro designed to live inside a VM manager, not on bar
 - **Runs your Intel apps.** One-click Rosetta setup so x86-64 Linux programs run at near-native speed.
 - **A real design identity.** A single signature look: deep space-navy, soft glow accent, subtle motion on the boot splash and lock screen, an orbit-ring logo that animates as the system boots. Fonts, icons, cursor and sounds all designed together so it feels crafted, not remixed.
 - **Welcome that teaches.** A 60 second first-run tour: shared folders, Rewind, Playground, Rosetta.
-- **Fleet-aware (later).** Spin up sibling Orbit Linux machines (dev box, test box) from the desktop, using Orbit's fast clones.
+- **Fleet-aware (later).** Spin up sibling Hodor machines (dev box, test box) from the desktop, using Orbit's fast clones.
 - **Fast by design.** Target: cold boot to desktop under 10 seconds in Orbit, ISO under 2 GB, idle RAM under 700 MB.
 
 ## Testing builds inside Orbit
 1. Build with `distro/build.sh`.
-2. Drag `distro/out/orbit-linux-arm64.iso` onto Orbit, choose "Other Linux", Create.
+2. Drag `distro/out/hodor-arm64.iso` onto Orbit, choose "Other Linux", Create.
 3. Use a disposable session so every test starts clean.
 4. Later: add an entry to `OSCatalog.swift` that downloads the latest release ISO from GitHub Releases, with a checksum.
 

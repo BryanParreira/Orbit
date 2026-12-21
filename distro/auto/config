@@ -8,10 +8,10 @@ lb config noauto \
   --bootloaders grub-efi \
   --debian-installer live \
   --debian-installer-gui false \
-  --iso-application "Orbit Linux" \
-  --iso-volume "ORBIT_LINUX" \
-  --iso-publisher "Orbit" \
-  --image-name orbit-linux \
+  --iso-application "Hodor" \
+  --iso-volume "HODOR" \
+  --iso-publisher "Hodor" \
+  --image-name hodor \
   --apt-indices false \
   --security true \
   --linux-flavours arm64 \

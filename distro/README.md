@@ -1,4 +1,4 @@
-# Orbit Linux (working name)
+# Hodor
 
 A small, quiet Debian-based Linux built to run best as a guest inside Orbit on Apple Silicon.
 This folder is the build recipe. The plan lives in [docs/PLAN.md](docs/PLAN.md).
