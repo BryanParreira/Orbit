@@ -14,7 +14,7 @@ A tiny, polished Linux that feels made for Orbit: boots in seconds, matches Orbi
 ## Design
 - **Desktop:** GNOME with a light touch: dark by default, no hot corners, a dock, Inter and JetBrains Mono fonts. Closest to Orbit's native, uncluttered feel. (XFCE is the fallback if you want lighter.)
 - **Look:** deep "space" navy and one accent color, matching Orbit's icon. Custom wallpaper, boot splash (Plymouth) and GDM login screen come in M3.
-- **Branding:** name is a placeholder ("Hodor"). Pick the final name before M3, since it appears in the installer and os-release.
+- **Branding:** name is Hodor. It appears in the installer, os-release and boot splash.
 
 ## Features
 1. Boots in Orbit with no setup: UEFI, virtio drivers, guest agent, clipboard and auto-resize (spice-vdagent).
