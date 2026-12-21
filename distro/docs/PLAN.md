@@ -25,6 +25,18 @@ A tiny, polished Linux that feels made for Orbit: boots in seconds, matches Orbi
 6. Snapshot-friendly: minimal background services so Orbit snapshots and suspend stay small and fast.
 7. Later: first-run welcome app, Orbit template (one-click "Orbit Linux" in the new-machine screen).
 
+## What makes it special (the "why would anyone love this" list)
+Orbit Linux is the first distro designed to live inside a VM manager, not on bare metal. That is the whole identity.
+- **Instant everything.** Image tuned for Orbit's suspend and snapshots: tiny memory footprint, no update nag mid-session, wakes in under a second.
+- **Time Machine for the OS.** A "Rewind" button in the desktop that asks Orbit to take or restore a snapshot. Try risky things, undo in one click. Needs a small Orbit-to-guest channel (new work on the Orbit side, M4).
+- **Disposable by default.** A "Playground" mode that boots as an Orbit disposable session: nothing persists, perfect for trying software.
+- **Mac and Linux feel like one.** Mac folders appear in the file manager as first-class places, Mac clipboard and drag-and-drop just work, Retina text sizing is correct on first boot.
+- **Runs your Intel apps.** One-click Rosetta setup so x86-64 Linux programs run at near-native speed.
+- **A real design identity.** A single signature look: deep space-navy, soft glow accent, subtle motion on the boot splash and lock screen, an orbit-ring logo that animates as the system boots. Fonts, icons, cursor and sounds all designed together so it feels crafted, not remixed.
+- **Welcome that teaches.** A 60 second first-run tour: shared folders, Rewind, Playground, Rosetta.
+- **Fleet-aware (later).** Spin up sibling Orbit Linux machines (dev box, test box) from the desktop, using Orbit's fast clones.
+- **Fast by design.** Target: cold boot to desktop under 10 seconds in Orbit, ISO under 2 GB, idle RAM under 700 MB.
+
 ## Testing builds inside Orbit
 1. Build with `distro/build.sh`.
 2. Drag `distro/out/orbit-linux-arm64.iso` onto Orbit, choose "Other Linux", Create.
