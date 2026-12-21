@@ -20,3 +20,9 @@ curl
 build-essential
 openssh-server
 neofetch
+# First-run welcome app
+python3-gi
+gir1.2-gtk-4.0
+gir1.2-adw-1
+gnome-shell-extension-appindicator
+gnome-shell-extension-blur-my-shell

@@ -18,12 +18,30 @@ A tiny, polished Linux that feels made for Orbit: boots in seconds, matches Orbi
 
 ## Features
 1. Boots in Orbit with no setup: UEFI, virtio drivers, guest agent, clipboard and auto-resize (spice-vdagent).
-2. Orbit shared folders auto-mounted at `/mnt/orbit` (virtiofs).
+2. Orbit shared folders auto-mounted at `/mnt/hodor` (virtiofs).
 3. Rosetta helper to run x86-64 apps, set up in one click (M4).
 4. Friendly installer (Calamares) and a live mode to try without installing.
 5. Developer-ready: git, build tools, SSH on, optional nested KVM tools.
 6. Snapshot-friendly: minimal background services so Orbit snapshots and suspend stay small and fast.
 7. Later: first-run welcome app, Orbit template (one-click "Hodor" in the new-machine screen).
+
+## Setup and navigation (the first 10 minutes)
+**Install in under 3 minutes.** Calamares installer with Hodor branding (navy sidebar, short slideshow). Only four questions: language, keyboard, user, disk. In a VM the disk choice is "use the whole disk" by default, since Orbit disks are already separate. No partition editor unless you ask.
+
+**First run.** A skippable four-card welcome (`hodor-welcome`, GTK4 + libadwaita) that shows once: shared Mac folders, how to move around, Rewind, and what's included. It writes a flag file so it never returns.
+
+**Navigation, one calm layout.**
+- Bottom dock that hides when a window needs space (dash-to-dock), shows running apps and previews.
+- `Super+Space` opens one search for apps, files and settings. No hot corners.
+- Four workspaces, `Super+Left/Right` to switch, `Super+Shift+Left/Right` to carry a window along. Edge tiling on.
+- Mac-friendly keys: `Super+Q` closes, `Super+Return` opens a terminal. Natural scrolling and tap to click are on.
+- Close, minimize and maximize on the left like macOS, so it feels familiar to Mac users.
+- Tray icons supported, subtle blur on panels (blur-my-shell).
+- App grid auto-grouped into two folders, Utilities and Develop.
+
+**Settings.** GNOME Settings stays, with one addition planned in M4: a "Hodor" panel for Orbit features (shared folders, Rewind, Rosetta).
+
+Scaffolded in this PR: `01-hodor-navigation` dconf defaults, `hodor-welcome` app and autostart, Calamares branding. Not yet done: logo and wallpaper artwork, Calamares module tuning (4-question flow), the Settings panel.
 
 ## What makes it special (the "why would anyone love this" list)
 Hodor is the first distro designed to live inside a VM manager, not on bare metal. That is the whole identity.

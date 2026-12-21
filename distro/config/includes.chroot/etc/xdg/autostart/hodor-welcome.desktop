@@ -1,0 +1,5 @@
+[Desktop Entry]
+Type=Application
+Name=Welcome to Hodor
+Exec=/usr/local/bin/hodor-welcome
+OnlyShowIn=GNOME;

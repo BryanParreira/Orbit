@@ -1,0 +1,24 @@
+---
+componentName: hodor
+welcomeStyleCalamares: true
+strings:
+  productName: Hodor
+  shortProductName: Hodor
+  version: 0.1
+  shortVersion: 0.1
+  versionedName: Hodor 0.1
+  shortVersionedName: Hodor 0.1
+  bootloaderEntryName: Hodor
+  productUrl: https://github.com/BryanParreira/Orbit
+  supportUrl: https://github.com/BryanParreira/Orbit/issues
+  releaseNotesUrl: https://github.com/BryanParreira/Orbit
+images:
+  productLogo: "logo.png"
+  productIcon: "logo.png"
+  productWelcome: "welcome.png"
+slideshow: "show.qml"
+style:
+  sidebarBackground: "#0b1020"
+  sidebarText: "#e6ebff"
+  sidebarTextSelect: "#0b1020"
+  sidebarTextHighlight: "#7aa2ff"

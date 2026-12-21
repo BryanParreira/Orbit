@@ -4,3 +4,5 @@ dconf update || true
 systemctl enable hodor-share.mount || true
 echo "hodor" > /etc/hostname
 sed -i 's/^PRETTY_NAME=.*/PRETTY_NAME="Hodor"/; s/^NAME=.*/NAME="Hodor"/' /etc/os-release
+mkdir -p /mnt/hodor
+sed -i 's/^branding:.*/branding: hodor/' /etc/calamares/settings.conf 2>/dev/null || true
