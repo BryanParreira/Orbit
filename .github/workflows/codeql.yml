@@ -21,10 +21,10 @@ jobs:
         run: brew install xcodegen
       - name: Generate project
         run: xcodegen generate
-      - uses: github/codeql-action/init@v3
+      - uses: github/codeql-action/init@v4
         with:
           languages: swift
           build-mode: manual
       - name: Build
         run: xcodebuild build -project Orbit.xcodeproj -scheme Orbit -derivedDataPath build/DerivedData CODE_SIGNING_ALLOWED=NO -quiet
-      - uses: github/codeql-action/analyze@v3
+      - uses: github/codeql-action/analyze@v4
