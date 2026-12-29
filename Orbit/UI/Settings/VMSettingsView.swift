@@ -385,7 +385,7 @@ private struct NetworkSection: View {
     /// Lab networks are joined from a lab (or the machine's Lab menu), never picked here
     /// without one. QEMU has no shared host-only network; its Host Only is fully isolated.
     private var modes: [NetworkMode] {
-        var modes: [NetworkMode] = config.engine == .apple ? [.nat, .hostOnly, .bridged, .none] : [.nat, .hostOnly, .none]
+        var modes: [NetworkMode] = [.nat, .hostOnly, .bridged, .none]
         if config.network.mode == .lab { modes.append(.lab) }
         return modes
     }
@@ -413,8 +413,7 @@ private struct NetworkSection: View {
                         Text(interface.localizedDisplayName ?? interface.identifier).tag(interface.identifier)
                     }
                 }
-                Text("Bridging requires Orbit to be signed with Apple's networking entitlement.")
-                    .font(.caption).foregroundStyle(.secondary)
+                BridgeHelperRow()
             }
             if config.network.mode != .none {
                 LabeledContent("MAC address") {
@@ -435,7 +434,7 @@ private struct NetworkSection: View {
                 Text("Networks the guest joins see a different network card each session. A suspended machine keeps its address until it is shut down.")
                     .font(.caption).foregroundStyle(.secondary)
             }
-            if config.network.mode == .nat || (config.engine == .qemu && config.network.mode != .none) {
+            if config.network.mode == .nat || (config.engine == .qemu && config.network.mode != .none && config.network.mode != .bridged) {
                 PortForwardEditor(forwards: $config.network.portForwards)
                 if !config.network.portForwards.isEmpty {
                     Text(config.network.portForwards.contains(where: \.isExposedToNetwork)
@@ -444,6 +443,49 @@ private struct NetworkSection: View {
                         .font(.caption).foregroundStyle(.secondary)
                 }
             }
+        }
+    }
+}
+
+/// Bridged networking needs Orbit's helper, installed once for all machines.
+private struct BridgeHelperRow: View {
+    @State private var installed = NetworkBridge.isInstalled
+    @State private var working = false
+    @State private var problem: String?
+
+    var body: some View {
+        if installed {
+            LabeledContent("Network helper") {
+                Button("Remove…") { change { try await NetworkBridge.remove() } }.disabled(working)
+            }
+            Text("Other devices on your network can reach this machine directly. Changes apply the next time it starts.")
+                .font(.caption).foregroundStyle(.secondary)
+        } else {
+            Button("Turn On Bridged Networking…") { change { try await NetworkBridge.install() } }.disabled(working)
+            Text("macOS asks for an administrator's password once. Orbit then installs a small helper that puts machines on your network, and does nothing else.")
+                .font(.caption).foregroundStyle(.secondary)
+        }
+        if NetworkBridge.shouldUpdateFirst() {
+            Label("Update macOS first. On macOS 27.0, a bridged machine has been reported to make the whole Mac restart.", systemImage: "exclamationmark.triangle")
+                .font(.caption).foregroundStyle(.orange)
+        }
+        if let problem {
+            Text(problem).font(.caption).foregroundStyle(.red)
+        }
+    }
+
+    private func change(_ action: @escaping () async throws -> Void) {
+        working = true
+        problem = nil
+        Task {
+            do {
+                try await action()
+            } catch NetworkBridge.Failure.cancelled {
+            } catch {
+                problem = error.localizedDescription
+            }
+            installed = NetworkBridge.isInstalled
+            working = false
         }
     }
 }

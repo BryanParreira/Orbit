@@ -47,6 +47,7 @@ Please report security problems privately through [GitHub Security Advisories](h
 - Networking defaults to NAT, so guests aren't reachable from your local network.
 - Port forwards listen on this Mac only (127.0.0.1). A forward reaches other devices only when you tick **Network** for it.
 - **Host Only** on QEMU is fully isolated (`restrict=on`): no internet and no access to the Mac's services, only port forwards. Before this, QEMU silently gave such machines NAT internet access.
+- **Bridged** networking is off until you turn it on with an administrator's password. That installs one small helper that runs as root (`OrbitBridge/main.c`), because macOS lets only root join a machine to your network. It answers only to a copy of Orbit signed by its developer, understands only the name of a network interface, reads no files, starts no programs and leaves when no machine is bridged. Its own signature is checked before it is installed. A bridged machine can be reached by every device on your network.
 - **Labs** put machines on a private vmnet network of their own (host mode, own subnet): no internet, nothing else on your network can reach them. QEMU machines in a lab are isolated on their own.
 - Machines can get a **new MAC address on every start**. Security templates (Kali, Kali Live, Parrot) start with that on, and with clipboard, shared folders and microphone off.
 - `orbit://start` and `orbit://ssh` links ask before starting a machine, because any web page can open them (Settings → Privacy can turn the prompt off for the `orbit` command).

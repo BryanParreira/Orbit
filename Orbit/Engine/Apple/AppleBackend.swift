@@ -30,6 +30,7 @@ final class AppleBackend: NSObject, VMBackend {
 
     /// Clones used by a disposable run, deleted when it stops.
     private var overlayDirectory: URL?
+    private var bridge: BridgeConnection?
     private var spiceAgent: VZSpiceAgentPortAttachment?
     /// Progress of a running macOS installation, cancellable.
     private var installProgress: Progress?
@@ -67,6 +68,7 @@ final class AppleBackend: NSObject, VMBackend {
                 try? FileManager.default.removeItem(at: bundle.savedStateURL)
             }
 
+            try await connectBridge()
             var vm = try makeVirtualMachine()
             if restoring {
                 state = .restoring
@@ -80,6 +82,7 @@ final class AppleBackend: NSObject, VMBackend {
                     // state is stale (config or host changed): drop it and cold boot
                     try? FileManager.default.removeItem(at: bundle.savedStateURL)
                     vm.delegate = nil
+                    try await connectBridge()
                     vm = try makeVirtualMachine()
                     state = .starting
                 }
@@ -273,9 +276,20 @@ final class AppleBackend: NSObject, VMBackend {
 
     // MARK: - Private
 
+    /// A new place on the network for every machine object: the old one's wire went with it.
+    private func connectBridge() async throws {
+        bridge?.close()
+        bridge = nil
+        if config.network.mode == .bridged {
+            bridge = try await NetworkBridge.connect(chosen: config.network.bridgeInterface)
+        }
+    }
+
     private func makeVirtualMachine() throws -> VZVirtualMachine {
         var builder = AppleConfigurationBuilder(config: config, bundle: bundle, overlayDirectory: overlayDirectory)
+        builder.bridge = bridge
         let vzConfig = try builder.build()
+        bridge?.closeWire()
         try vzConfig.validate()
         spiceAgent = builder.spiceAgent
         do {
@@ -300,6 +314,8 @@ final class AppleBackend: NSObject, VMBackend {
     private func cleanUp() {
         virtualMachine?.delegate = nil
         virtualMachine = nil
+        bridge?.close()
+        bridge = nil
         spiceAgent = nil
         if let overlayDirectory {
             try? FileManager.default.removeItem(at: overlayDirectory)

@@ -217,7 +217,7 @@ Machine names are not case-sensitive, and the start of a name is enough when it 
 
 Machines on **Shared (NAT)** networking can reach the internet, your Mac and each other. To reach a server running inside a machine from your Mac or other devices on your network, add a **port forward** in the machine's settings → Network: traffic to that port on your Mac goes to the port inside the guest. For example, forward 2222 to 22 and connect with `ssh -p 2222 user@your-mac`. Forwards work for every system and start with the machine. The first time, macOS may ask whether Orbit can accept incoming connections; allow it for devices on your network to connect.
 
-**Bridged** networking, where the machine appears on your network as a device of its own, needs an entitlement Apple grants separately and isn't available in this build.
+**Bridged** networking, where the machine appears on your network as a device of its own, works after you turn it on once: choose **Bridged** in a machine's settings → Network and click **Turn On Bridged Networking**. macOS asks for an administrator's password and Orbit installs a small helper, because macOS lets only the system itself join machines to your network. Other devices can then reach the machine at its own address, and it can reach them, so use it only for machines you trust. **Remove** in the same place takes the helper off your Mac. On macOS 27.0, install the latest macOS update first: that version has a reported fault that can restart the Mac while a machine is bridged.
 
 ### Running Intel Linux apps with Rosetta
 
@@ -260,7 +260,7 @@ Open a machine's settings with **⌘I** or the sliders button. Changes save auto
 | **Resize with window** | The guest's screen follows the window as you resize it |
 | **Storage** | Resize a disk (disks can only grow), add an existing disk, attach or eject an installer |
 | **Disk performance** | *Safe* writes everything to disk immediately, *Balanced* (recommended) is much faster and still survives a guest crash, *Fast* is quickest but a Mac crash may lose the guest's latest writes |
-| **Network** | *Shared (NAT)*: the guest uses your Mac's connection (recommended). *Host Only*: the guest can reach your Mac but not the internet. *Disconnected*: no network |
+| **Network** | *Shared (NAT)*: the guest uses your Mac's connection (recommended). *Host Only*: the guest can reach your Mac but not the internet. *Bridged*: the guest is a device of its own on your network. *Disconnected*: no network |
 | **Sharing** | Shared folders, clipboard, Rosetta, sound and microphone |
 | **Suspend when Orbit quits** | Resume instantly next time instead of a fresh boot |
 | **Start when Orbit opens** | Start (or resume) the machine every time Orbit opens |
