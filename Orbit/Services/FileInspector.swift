@@ -71,6 +71,15 @@ enum FileInspector {
     /// Types for open panels: everything is selectable, `inspect` decides.
     static let openPanelTypes: [UTType] = [.item, .folder, .package]
 
+    /// Name of an ISO 9660 disc, from its first volume descriptor.
+    static func volumeLabel(of url: URL) -> String? {
+        guard let handle = try? FileHandle(forReadingFrom: url) else { return nil }
+        defer { try? handle.close() }
+        guard (try? handle.seek(toOffset: 0x8000)) != nil, let data = try? handle.read(upToCount: 72), data.count == 72,
+              data[1..<6] == Data("CD001".utf8) else { return nil }
+        return String(data: data[40..<72], encoding: .ascii)?.trimmingCharacters(in: .whitespaces)
+    }
+
     static func inspect(_ url: URL) -> FileKind {
         let ext = url.pathExtension.lowercased()
         var isDirectory: ObjCBool = false

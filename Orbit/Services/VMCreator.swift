@@ -105,6 +105,8 @@ enum VMCreator {
             }
             if case .local(let url) = draft.installer, draft.guestOS != .macOS {
                 config.disks.append(DiskConfiguration(path: url.path, sizeGiB: 0, isReadOnly: true, interface: .usb, isRemovable: true))
+                // remembered, so that it stays when the installer is removed or the machine renamed
+                if FileInspector.volumeLabel(of: url) == "HODOR" { config.qemu.macPointer = true }
             }
             config.bootFromInstaller = draft.installer != .none
         } catch {
