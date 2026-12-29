@@ -56,6 +56,13 @@ targets:
         buildPhase: resources
     dependencies:
       - package: Sparkle
+      # bridged networking: installed as root, once, when someone turns it on
+      - target: OrbitBridge
+        embed: true
+        codeSign: true
+        link: false
+        copy:
+          destination: executables
     info:
       path: Orbit/Info.plist
       properties:
@@ -116,6 +123,26 @@ targets:
         # the macOS 26 SDK has no AccessoryAccess: USBPassthrough.swift builds without it there
         "OTHER_LDFLAGS[sdk=macosx26*]": []
 
+  # The network helper (OrbitBridge/main.c). A program of its own, so Orbit never runs as root.
+  OrbitBridge:
+    type: tool
+    platform: macOS
+    sources: [OrbitBridge]
+    settings:
+      base:
+        PRODUCT_NAME: com.orbitvm.bridge
+        PRODUCT_BUNDLE_IDENTIFIER: com.orbitvm.bridge
+        # the identifier its signature is checked by comes from this embedded Info.plist
+        GENERATE_INFOPLIST_FILE: YES
+        CREATE_INFOPLIST_SECTION_IN_BINARY: YES
+        CODE_SIGN_STYLE: Automatic
+        CODE_SIGN_IDENTITY: "-"
+        ENABLE_HARDENED_RUNTIME: YES
+        SKIP_INSTALL: YES
+        GCC_PREPROCESSOR_DEFINITIONS: ["$(inherited)", 'ORBIT_TEAM_ID=\"$(ORBIT_TEAM_ID)\"']
+        GCC_TREAT_WARNINGS_AS_ERRORS: YES
+        OTHER_LDFLAGS: ["-framework", "vmnet", "-framework", "Security", "-framework", "CoreFoundation", "-lbsm"]
+
   OrbitTests:
     type: bundle.unit-test
     platform: macOS
@@ -135,6 +162,7 @@ schemes:
     build:
       targets:
         Orbit: all
+        OrbitBridge: all
         OrbitTests: [test]
     run:
       config: Debug

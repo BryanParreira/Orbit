@@ -14,6 +14,8 @@ struct AppleConfigurationBuilder {
     let bundle: VMBundle
     /// Disposable runs: state files are looked up here (APFS clones) instead of in the bundle.
     var overlayDirectory: URL?
+    /// Bridged machines: their place on the network, opened before `build()`.
+    var bridge: BridgeConnection?
 
     /// Set during `build()` when clipboard sharing is wired up.
     private(set) var spiceAgent: VZSpiceAgentPortAttachment?
@@ -227,15 +229,8 @@ struct AppleConfigurationBuilder {
         case .nat:
             device.attachment = VZNATNetworkDeviceAttachment()
         case .bridged:
-            let interfaces = VZBridgedNetworkInterface.networkInterfaces
-            // a chosen interface that is gone is an error, not a silent switch to another network
-            let chosen = network.bridgeInterface.map { id in interfaces.first { $0.identifier == id } }
-            guard let interface = chosen ?? interfaces.first else {
-                throw VMError.invalidConfiguration(network.bridgeInterface == nil
-                    ? "No network interface is available for bridging."
-                    : "The network interface this machine bridges to (\(network.bridgeInterface ?? "")) isn't available. Choose another in Settings → Network.")
-            }
-            device.attachment = VZBridgedNetworkDeviceAttachment(interface: interface)
+            guard let bridge else { throw NetworkBridge.Failure.notInstalled }
+            device.attachment = VZFileHandleNetworkDeviceAttachment(fileHandle: bridge.fileHandle())
         case .hostOnly:
             device.attachment = try VmnetNetworkManager.shared.attachment(for: .VMNET_HOST_MODE)
         case .lab:

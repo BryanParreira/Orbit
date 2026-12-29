@@ -13,6 +13,7 @@ final class QEMUBackend: VMBackend {
     /// The QEMU process, for measuring what the machine costs the Mac.
     var processID: pid_t? { process.flatMap { $0.isRunning ? $0.processIdentifier : nil } }
     private var logHandle: FileHandle?
+    private var bridge: BridgeConnection?
     private var tpmProcess: Process?
     private var qmp: QMPClient?
     private var overlayDirectory: URL?
@@ -85,11 +86,17 @@ final class QEMUBackend: VMBackend {
             logHandle = log
             process.standardOutput = log
             process.standardError = log
+            if config.network.mode == .bridged {
+                let connection = try await NetworkBridge.connect(chosen: config.network.bridgeInterface)
+                bridge = connection
+                process.standardInput = FileHandle(fileDescriptor: connection.wire, closeOnDealloc: false)
+            }
             process.terminationHandler = { [weak self] process in
                 let status = process.terminationStatus
                 Task { @MainActor in self?.processDidExit(status: status) }
             }
             try process.run()
+            bridge?.closeWire()
             launched = process
             self.process = process
 
@@ -339,6 +346,8 @@ final class QEMUBackend: VMBackend {
     }
 
     private func cleanUp() {
+        bridge?.close()
+        bridge = nil
         qmp?.close()
         qmp = nil
         process = nil

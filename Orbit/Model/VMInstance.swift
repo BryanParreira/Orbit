@@ -482,8 +482,9 @@ final class VMInstance: Identifiable {
         switch (config.engine, config.network.mode) {
         case (_, .none): guestIPAddress = nil
         case (.apple, .nat), (.apple, .hostOnly), (.apple, .lab): guestIPAddress = GuestNetwork.ipAddress(forMAC: config.network.macAddress)
+        // a device of its own on the network: known once this Mac has talked to it
+        case (_, .bridged): guestIPAddress = GuestNetwork.ipAddress(forMAC: config.network.macAddress)
         case (.qemu, _): guestIPAddress = GuestNetwork.qemuUserModeAddress
-        default: guestIPAddress = nil
         }
     }
 

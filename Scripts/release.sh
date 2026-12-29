@@ -166,6 +166,9 @@ SIGNATURE="$(codesign -dvv "$APP" 2>&1)"
 [[ "$ENTITLEMENTS" == *com.apple.security.virtualization* ]] || die "Virtualization entitlement missing"
 [[ "$SIGNATURE" == *"(runtime)"* ]] || die "Hardened runtime not enabled"
 [[ "$SIGNATURE" == *"Timestamp="* ]] || die "Signature has no secure timestamp"
+# bridged networking installs this one as root, and only with exactly this signature
+codesign --verify --strict -R "=anchor apple generic and identifier \"com.orbitvm.bridge\" and certificate leaf[subject.OU] = \"$TEAM_ID\"" \
+    "$APP/Contents/MacOS/com.orbitvm.bridge" || die "The network helper isn't signed the way it needs to be"
 ok "signed: $(echo "$SIGNATURE" | sed -nE 's/^Authority=(Developer ID Application.*)/\1/p')"
 
 notarize() {
