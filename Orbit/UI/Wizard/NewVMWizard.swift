@@ -141,6 +141,7 @@ struct NewVMWizard: View {
         let name = url.lastPathComponent.lowercased()
         let id: String = switch true {
         case url.pathExtension.lowercased() == "ipsw": "macos"
+        case name.contains("hodor"): "hodor"
         case name.contains("ubuntu"): "ubuntu"
         case name.contains("fedora"): "fedora"
         case name.contains("debian"): "debian"

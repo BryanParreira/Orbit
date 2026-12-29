@@ -87,6 +87,14 @@ struct InstallGuide {
                 s("Time zone and your user"),
                 s("Install, then confirm Install", "When it restarts, click Eject next to “Installer attached” in Orbit."),
             ])
+        case "hodor":
+            return InstallGuide(steps: [
+                s("Install Hodor", "It's the first line of the menu and starts by itself."),
+                s("Keyboard and network", "The network is already connected through Orbit."),
+                s("Your name, username and password"),
+                s("Disk: the virtual disk", disk),
+                s("When it says Hodor is ready: Restart now", "Then click Eject next to “Installer attached” in Orbit."),
+            ])
         case "alpine":
             return InstallGuide(steps: [
                 s("Log in as root (no password)"),

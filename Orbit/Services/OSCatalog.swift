@@ -74,6 +74,8 @@ struct OSTemplate: Identifiable, Hashable {
         OSTemplate(id: "linux-custom", name: "Other Linux", subtitle: "Any ARM64 ISO · native", guestOS: .linux, engine: .apple, architecture: .arm64,
                    symbol: "terminal.fill", defaultDiskGiB: 64, source: .custom, recommendsRosetta: true),
         // Compatibility: QEMU
+        OSTemplate(id: "hodor", name: "Hodor", subtitle: "Security & privacy · ARM64", guestOS: .linux, engine: .qemu, architecture: .arm64,
+                   symbol: "pawprint.fill", defaultDiskGiB: 64, source: .custom),
         OSTemplate(id: "windows-arm", name: "Windows 11", subtitle: "ARM64 · via QEMU + HVF", guestOS: .windows, engine: .qemu, architecture: .arm64,
                    symbol: "square.grid.2x2.fill", defaultDiskGiB: 80,
                    source: .microsoft(downloadPage: URL(string: "https://www.microsoft.com/en-us/software-download/windows11arm64")!)),
@@ -316,7 +318,7 @@ enum ISOResolver: Hashable {
 }
 
 extension OSTemplate {
-    /// Monochrome brand mark in the asset catalog (Simple Icons, CC0), nil to use `symbol`.
+    /// Monochrome brand mark in the asset catalog (Simple Icons, CC0; Hodor's own wolf), nil to use `symbol`.
     var logo: String? {
         switch id {
         case "macos": "logo-apple"
@@ -331,6 +333,7 @@ extension OSTemplate {
         case "linux-custom": "logo-linux"
         case "ubuntu-server": "logo-ubuntu"
         case "kali", "kali-live": "logo-kali"
+        case "hodor": "logo-hodor"
         case "rocky": "logo-rocky"
         case "alma": "logo-alma"
         case "opensuse": "logo-opensuse"
