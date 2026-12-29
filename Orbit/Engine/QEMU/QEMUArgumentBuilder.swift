@@ -58,9 +58,16 @@ struct QEMUArgumentBuilder {
         #else
         let headless = false
         #endif
-        // No show-cursor: the tablet puts the guest's own pointer under the Mac's, so forcing the
-        // Mac's pointer on as well drew two. QEMU hides the Mac's while it is over the guest.
-        args += ["-display", headless ? "none" : "cocoa,zoom-to-fit=on,zoom-interpolation=on"]
+        // No show-cursor for most guests: the tablet puts the guest's own pointer under the Mac's, so
+        // forcing the Mac's pointer on as well drew two. QEMU hides the Mac's while it is over the
+        // guest, but its hide count can go wrong when windows change focus, and then there are two
+        // pointers, or none. A guest that can draw no pointer at all is told that the Mac's always
+        // shows, by its product number: exactly one, and it never lags behind.
+        let macPointer = config.usesMacPointer
+        args += ["-display", headless ? "none" : "cocoa,zoom-to-fit=on,zoom-interpolation=on" + (macPointer ? ",show-cursor=on" : "")]
+        if macPointer {
+            args += ["-smbios", "type=1,sku=host-pointer"]
+        }
         switch (config.guestOS, isArm) {
         // Windows, FreeBSD and other non-Linux ARM systems draw their console on the firmware's
         // linear framebuffer: virtio-gpu has none, so their screen would freeze at the boot logo

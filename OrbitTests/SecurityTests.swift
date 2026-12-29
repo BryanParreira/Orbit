@@ -284,8 +284,39 @@ struct AutomaticSnapshotTests {
         #expect(!config.requireAuthentication)
     }
 
-    @Test func cursorIsNotDrawnTwice() {
-        let source = try? String(contentsOfFile: #filePath.replacingOccurrences(of: "OrbitTests/SecurityTests.swift", with: "Orbit/Engine/QEMU/QEMUArgumentBuilder.swift"), encoding: .utf8)
-        #expect(source?.contains("show-cursor=on\"]") == false)
+    @Test func onlyGuestsThatDrawNoPointerGetTheMacs() throws {
+        func arguments(_ config: VMConfiguration) -> [String] {
+            QEMUArgumentBuilder(config: config, bundle: VMBundle(url: FileManager.default.temporaryDirectory), qmpSocket: "/tmp/q", dataDirectory: URL(fileURLWithPath: "/share")).build()
+        }
+        var config = VMConfiguration(name: "Debian", engine: .qemu, guestOS: .linux, cpuCount: 2, memoryMiB: 2048)
+        // anywhere else the guest draws its own pointer as well: two
+        #expect(!arguments(config).contains { $0.contains("show-cursor") || $0.contains("host-pointer") })
+        config.disks = [DiskConfiguration(path: "/isos/hodor-arm64-0.1.0+112.iso", sizeGiB: 0, isRemovable: true)]
+        #expect(arguments(config).contains("type=1,sku=host-pointer"))
+        #expect(arguments(config).contains { $0.hasPrefix("cocoa") && $0.hasSuffix(",show-cursor=on") } || arguments(config).contains("none"))
+        config.qemu.macPointer = false
+        #expect(!arguments(config).contains("type=1,sku=host-pointer"))
+        config.disks = []
+        config.qemu.macPointer = true
+        #expect(arguments(config).contains("type=1,sku=host-pointer"))
+        let saved = try JSONDecoder.orbit.decode(VMConfiguration.self, from: JSONEncoder.orbit.encode(config))
+        #expect(saved.qemu.macPointer == true)
+        // machines saved before the option existed still open
+        let old = try JSONDecoder().decode(QEMUOptions.self, from: Data(#"{"extraArguments":[],"tcgCacheMiB":512,"tpm":false}"#.utf8))
+        #expect(old.macPointer == nil)
+    }
+
+    @Test func readsTheNameOfAnInstaller() throws {
+        let url = FileManager.default.temporaryDirectory.appendingPathComponent("label-\(UUID().uuidString).iso")
+        defer { try? FileManager.default.removeItem(at: url) }
+        var data = Data(count: 0x8000)
+        data.append(1)
+        data.append(Data("CD001".utf8))
+        data.append(Data(count: 34))
+        data.append(Data("HODOR".padding(toLength: 32, withPad: " ", startingAt: 0).utf8))
+        try data.write(to: url)
+        #expect(FileInspector.volumeLabel(of: url) == "HODOR")
+        try Data("short".utf8).write(to: url)
+        #expect(FileInspector.volumeLabel(of: url) == nil)
     }
 }

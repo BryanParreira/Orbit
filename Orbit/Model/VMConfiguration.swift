@@ -273,6 +273,9 @@ struct QEMUOptions: Codable, Hashable {
     var tcgCacheMiB = 512
     /// Expose a TPM 2.0 emulator (requires swtpm installed; optional for Windows guests).
     var tpm = false
+    /// Always show the Mac's pointer and ask the guest to draw none. Only for guests that
+    /// understand it (Hodor 0.1.0+112 and later); nil decides by template, name and installer.
+    var macPointer: Bool?
 }
 
 /// Snapshots Orbit takes by itself, as the machine starts, so there's always a recent point to go
@@ -301,6 +304,14 @@ enum AutomaticSnapshots: String, Codable, CaseIterable, Identifiable {
         case .daily: 24 * 3600
         case .weekly: 7 * 24 * 3600
         }
+    }
+}
+
+extension VMConfiguration {
+    var usesMacPointer: Bool {
+        guard engine == .qemu, guestOS == .linux else { return false }
+        return qemu.macPointer ?? ([templateID ?? "", name] + disks.filter(\.isRemovable).map { ($0.path as NSString).lastPathComponent })
+            .contains { $0.localizedCaseInsensitiveContains("hodor") }
     }
 }
 

@@ -50,6 +50,19 @@ struct EngineTests {
         }
     }
 
+    /// Its lighter desktop needs QEMU's screen and pointer; "Other Linux" would pick Apple's engine.
+    @Test func hodorInstallersAreRecognized() {
+        let template = NewVMWizard.guessTemplate(for: URL(fileURLWithPath: "/isos/hodor-arm64-0.1.0+112.iso"))
+        #expect(template.id == "hodor")
+        #expect(template.engine == .qemu)
+        var config = VMConfiguration(name: "Work", engine: .qemu, guestOS: .linux, cpuCount: 2, memoryMiB: 2048)
+        #expect(!config.usesMacPointer)
+        config.templateID = template.id
+        #expect(config.usesMacPointer)
+        config.engine = .apple
+        #expect(!config.usesMacPointer)
+    }
+
     @Test func smartDefaultsStayInsideHostLimits() {
         for os in GuestOS.allCases {
             let memory = HostInfo.recommendedMemoryMiB(for: os)

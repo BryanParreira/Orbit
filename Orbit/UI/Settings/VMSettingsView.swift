@@ -641,6 +641,12 @@ private struct AdvancedSection: View {
                 }
                 // without swtpm it can only be turned off, never on
                 .disabled(HostInfo.swtpm == nil && !config.qemu.tpm)
+                if config.guestOS == .linux {
+                    Toggle(isOn: Binding(get: { config.usesMacPointer }, set: { config.qemu.macPointer = $0 })) {
+                        Text("Use the Mac's pointer")
+                        Text("For Hodor, which then draws none of its own. Other systems would show two. Applies at the next start.")
+                    }
+                }
                 if !config.architecture.isNative {
                     Picker("Translation cache", selection: $config.qemu.tcgCacheMiB) {
                         ForEach([256, 512, 1024, 2048], id: \.self) { Text("\($0) MB").tag($0) }
